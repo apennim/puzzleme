@@ -252,8 +252,8 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
             <div className="swipe-card swipe-card-empty">
               <div style={{ padding: '40px 20px', textAlign: 'center', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #8f5c69 0%, #c29c8f 100%)' }}>
                 <p style={{ fontSize: '2rem', margin: '0 0 12px 0' }}>🎉</p>
-                <h3 style={{ color: '#fff', margin: '0 0 8px 0' }}>已 Match 所有景點！</h3>
-                <p style={{ color: 'rgba(255,255,255,0.8)', margin: 0 }}>前往 Map 頁籤查看完整路線</p>
+                <h3 style={{ color: '#fff', margin: '0 0 8px 0' }}>附近的地點都滑完了！</h3>
+                <p style={{ color: 'rgba(255,255,255,0.8)', margin: 0 }}>到「收藏」查看收藏的地點，或換個地方再來看看</p>
               </div>
             </div>
           )}

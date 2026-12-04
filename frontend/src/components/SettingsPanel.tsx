@@ -50,6 +50,15 @@ function SettingsPanel() {
           >
             登出
           </button>
+          <a
+            className="settings-panel-item"
+            href="/privacy.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpen(false)}
+          >
+            隱私權說明
+          </a>
         </div>
       )}
     </div>

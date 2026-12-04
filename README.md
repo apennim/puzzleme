@@ -8,6 +8,7 @@ Instagram: im24601____
 如有任何合作與指正也歡迎來信聯絡^_^Y
 
 🔗 **試用 DEMO**：https://puzzleme-swart.vercel.app
+🔒 **隱私權說明**：https://puzzleme-swart.vercel.app/privacy.html
 
 ---
 

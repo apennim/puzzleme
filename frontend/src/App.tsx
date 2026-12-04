@@ -1,10 +1,6 @@
 import { useState } from 'react';
-// @ts-ignore
-import * as turf from '@turf/turf';
-import MapCanvas from './components/MapCanvas';
 import SwipeDeck from './components/SwipeDeck';
 import Notification from './components/Notification';
-import Timeline from './components/Timeline';
 import HomeFeed from './components/HomeFeed';
 import FriendTrip from './components/FriendTrip';
 import BottomNav, { type NavTab } from './components/BottomNav';
@@ -22,14 +18,9 @@ import PostDetail from './components/PostDetail';
 import MonthlyPuzzle from './components/MonthlyPuzzle';
 import ProfileSetup from './components/ProfileSetup';
 
-const secondaryTabs = ['Map'] as const;
-type Tab = NavTab | typeof secondaryTabs[number];
-
 function App() {
-  const [activeTab, setActiveTab] = useState<Tab>('Home');
-  const [matchedPins, setMatchedPins] = useState<Array<{ id: string; lat: number; lng: number; title: string }>>([]);
+  const [activeTab, setActiveTab] = useState<NavTab>('Home');
   const [notice, setNotice] = useState<string | null>(null);
-  const [showTimeline, setShowTimeline] = useState(false);
   const [showNewPost, setShowNewPost] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [favoriteDetailId, setFavoriteDetailId] = useState<string | null>(null);
@@ -41,10 +32,6 @@ function App() {
   const compactBars = useCompactWhenIdle();
   const { favorites, addFavorite } = useFavorites();
   const { userId, hasIdentity, location: profileLocation, loading: profileLoading, signIn } = useProfile();
-
-  const SP = { lat: 25.0541, lng: 121.5097, name: '幻猻家珈琲' };
-  const START = { lat: 25.0552, lng: 121.5201, name: '北風社' };
-  const END = { lat: 25.0563, lng: 121.5076, name: '大稻埕碼頭' };
 
   // 還在確認有沒有既有登入狀態（讀取 Supabase session）時先不渲染畫面，避免閃一下登入畫面
   if (profileLoading) {
@@ -144,13 +131,6 @@ function App() {
         {activeTab === 'Match' && (
           <SwipeDeck
             onMatch={(card) => {
-              // turf expects [lng, lat]
-              const pt = turf.point([card.lng, card.lat]);
-              const spPt = turf.point([SP.lng, SP.lat]);
-
-              const distToSP = turf.distance(pt, spPt, { units: 'kilometers' });
-
-              setMatchedPins((prev) => [...prev, { id: card.id, lat: card.lat, lng: card.lng, title: card.title }]);
               addFavorite({
                 id: card.id,
                 title: card.title,
@@ -161,36 +141,11 @@ function App() {
                 lat: card.lat,
                 lng: card.lng,
               });
-
-              // Business trigger: within 0.3 km of SP
-              if (distToSP <= 0.3) {
-                setNotice(`⭐ 已收入收藏盒！偵測到鄰近 SP 據點：${SP.name}，加入行程可解鎖稀有碎片！`);
-              } else {
-                setNotice(`⭐ 已收入收藏盒：${card.title}`);
-              }
-            }}
-          />
-        )}
-        {activeTab === 'Map' && (
-          <MapCanvas
-            matchedPins={matchedPins}
-            onAddPin={(pin) => {
-              const pt = turf.point([pin.lng, pin.lat]);
-              const spPt = turf.point([SP.lng, SP.lat]);
-              const startPt = turf.point([START.lng, START.lat]);
-              const endPt = turf.point([END.lng, END.lat]);
-
-              const distToSP = turf.distance(pt, spPt, { units: 'kilometers' });
-              const distToStart = turf.distance(pt, startPt, { units: 'kilometers' });
-              const distToEnd = turf.distance(pt, endPt, { units: 'kilometers' });
-
-              setMatchedPins((prev) => [...prev, pin]);
-
-              if (distToSP <= 0.3) {
-                setNotice(`偵測到鄰近 SP 據點：${SP.name}，加入行程可解鎖稀有碎片！`);
-              } else {
-                setNotice(`${pin.title} 已加入行程（距離起點 ${Math.round(distToStart*1000)}m，距離終點 ${Math.round(distToEnd*1000)}m）`);
-              }
+              setNotice(
+                card.isSP
+                  ? `⭐ 已收入收藏盒！${card.title} 是 SP 合作商家，加入行程可解鎖稀有碎片！`
+                  : `⭐ 已收入收藏盒：${card.title}`,
+              );
             }}
           />
         )}
@@ -203,15 +158,10 @@ function App() {
 
       {showNewPost && <NewPostModal onClose={() => setShowNewPost(false)} onSubmit={addPost} />}
       {notice && <Notification message={notice} onClose={() => setNotice(null)} />}
-      <Timeline pins={matchedPins} visible={showTimeline} onClose={() => setShowTimeline(false)} />
 
       <BottomNav
         compact={compactBars}
-        active={
-          (['Home', 'Match', 'Friend', 'Favorites'] as const).includes(activeTab as NavTab)
-            ? (activeTab as NavTab)
-            : 'Match'
-        }
+        active={activeTab}
         onChange={(tab) => {
           setActiveTab(tab);
           setFavoriteDetailId(null);

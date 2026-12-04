@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>隱私權說明｜拼途 PUZZLE ME</title>
+  <meta name="description" content="拼途 PUZZLE ME 會收集哪些資料、用在哪裡、誰看得到，以及你的權利。" />
+  <!-- 中文自架字型（與 App 相同），英文用系統字型，這一頁不載入 Google Fonts -->
+  <link rel="stylesheet" href="/fonts/puzzleme-sans-tc/fonts.css" />
+  <style>
+    :root {
+      --brand: #8f5c69;
+      --brand-soft: #f6eef0;
+      --text: #3b2f33;
+      --muted: #7a6a6f;
+      --line: #eadfe2;
+      --bg: #fbf7f8;
+      --card: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PuzzleMe Sans TC', 'Noto Sans TC', sans-serif;
+      line-height: 1.75;
+      -webkit-text-size-adjust: 100%;
+    }
+    .page {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: calc(20px + env(safe-area-inset-top)) 16px calc(48px + env(safe-area-inset-bottom));
+    }
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--brand);
+      font-weight: 700;
+      text-decoration: none;
+      font-size: 0.95rem;
+    }
+    h1 { font-size: 1.6rem; margin: 18px 0 4px; color: var(--brand); }
+    .meta { color: var(--muted); font-size: 0.85rem; margin: 0 0 20px; }
+    .summary {
+      background: var(--brand-soft);
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin-bottom: 28px;
+    }
+    .summary p { margin: 0 0 6px; font-weight: 700; }
+    .summary ul { margin: 0; padding-left: 1.2em; }
+    h2 {
+      font-size: 1.15rem;
+      margin: 32px 0 10px;
+      padding-bottom: 6px;
+      border-bottom: 2px solid var(--line);
+    }
+    h3 { font-size: 1rem; margin: 18px 0 6px; }
+    p, li { font-size: 0.95rem; }
+    ul { padding-left: 1.3em; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+    table {
+      width: 100%;
+      min-width: 520px;
+      border-collapse: collapse;
+      background: var(--card);
+      border-radius: 12px;
+      overflow: hidden;
+      font-size: 0.88rem;
+    }
+    th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    th { background: var(--brand-soft); color: var(--brand); font-weight: 700; white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    .note {
+      border-left: 4px solid var(--brand);
+      background: var(--card);
+      padding: 10px 14px;
+      border-radius: 0 10px 10px 0;
+      margin: 12px 0;
+    }
+    a { color: var(--brand); }
+    footer { margin-top: 40px; color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <a class="back" href="/">← 回到拼途</a>
+
+    <h1>隱私權說明</h1>
+    <p class="meta">生效日期：2026 年 12 月 4 日　｜　適用服務：拼途 PUZZLE ME（https://puzzleme-swart.vercel.app）</p>
+
+    <div class="summary">
+      <p>重點摘要</p>
+      <ul>
+        <li>拼途是學生專題作品，<strong>不放廣告、不賣資料、不使用追蹤分析工具</strong>。</li>
+        <li>你的<strong>即時位置不會存進資料庫</strong>，只用來找附近的景點與店家；不開定位也能使用。</li>
+        <li><strong>行程貼文是公開的</strong>：任何人（包含沒登入的人）都看得到。收藏只有你自己看得到。</li>
+        <li>想查詢、更正或刪除你的資料，寫信給我們即可（見最下方「聯絡我們」）。</li>
+      </ul>
+    </div>
+
+    <h2>1. 我們是誰</h2>
+    <p>
+      拼途 PUZZLE ME 是由 Apennim 製作的課堂專題作品，提供「滑卡探索附近景點、收藏、發行程貼文、和好友一起出遊」的服務。
+      本說明依我國《個人資料保護法》的精神撰寫，告訴你我們蒐集哪些個人資料、為什麼蒐集、怎麼使用、誰看得到，以及你的權利。
+    </p>
+
+    <h2>2. 我們會收集哪些資料</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>資料</th><th>什麼時候收集</th><th>用途</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>暱稱、Gmail 或電話號碼、密碼</td>
+            <td>登入／建立帳號時</td>
+            <td>建立帳號、讓你在不同裝置登入。<strong>密碼由 Supabase Auth 以雜湊方式保存，我們看不到你的密碼。</strong>電話號碼會轉換成內部登入識別碼，不會撥打或傳簡訊。</td>
+          </tr>
+          <tr>
+            <td>暱稱與聯絡方式（Gmail／電話）</td>
+            <td>第一次建立帳號時，另存一份留資紀錄</td>
+            <td>專題試用期間聯絡試用者（例如通知重大更新）。不會提供給第三方。</td>
+          </tr>
+          <tr>
+            <td>個人資料：大頭貼、名字、所在地點（縣市）、狀態、好友代碼</td>
+            <td>建立／編輯個人資料時</td>
+            <td>顯示在你的個人主頁、好友列表與行程邀請中。</td>
+          </tr>
+          <tr>
+            <td>行程貼文：文案、地點、標記的好友、照片或影片</td>
+            <td>你發文時</td>
+            <td>顯示在首頁動態牆與你的個人主頁。</td>
+          </tr>
+          <tr>
+            <td>好友關係、行程（景點、成員、設定）</td>
+            <td>加好友、發起或加入行程時</td>
+            <td>提供好友與揪團出遊功能、每月路線拼圖統計。</td>
+          </tr>
+          <tr>
+            <td>收藏的景點與店家</td>
+            <td>你在滑卡頁左滑或按 ♥ 時</td>
+            <td>跟著帳號保存，換裝置也看得到。</td>
+          </tr>
+          <tr>
+            <td>即時位置</td>
+            <td>只有在你允許瀏覽器存取位置、並打開「滑卡」或行程邀請頁時</td>
+            <td>推薦附近的景點與店家、顯示「距離你 X 公尺」。<strong>不會存進資料庫</strong>，詳見第 3 節。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>我們<strong>不會</strong>收集身分證字號、生日、金融或付款資料，也不會讀取你的通訊錄。</p>
+
+    <h2>3. 即時位置怎麼使用</h2>
+    <ul>
+      <li>位置只在你的瀏覽器裡使用，用來計算距離與找附近地點；<strong>我們的資料庫不保存你的位置紀錄</strong>。</li>
+      <li>為了查詢附近地點，App 會把<strong>四捨五入到約 100 公尺</strong>的座標傳給「中文維基百科」與「OpenStreetMap」的公開查詢服務（只有座標，不含你的帳號或姓名）。</li>
+      <li>店家卡片要顯示 Google 地圖照片時，我們的伺服器只會把「店名與店家座標」傳給 Google，<strong>不會傳送你的位置或身分</strong>。</li>
+      <li>移動超過約 300 公尺時才會重新查詢，避免持續送出位置。</li>
+      <li>你可以隨時在瀏覽器或手機設定中關閉定位權限；關閉後仍可使用 App，只是會改顯示精選景點。</li>
+    </ul>
+
+    <h2>4. 誰看得到你的資料</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>資料</th><th>看得到的人</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>行程貼文（含照片、地點、標記的好友名稱）</td><td><strong>所有人</strong>，包含沒有登入的訪客。照片會以公開網址存放。</td></tr>
+          <tr><td>暱稱、大頭貼、狀態、所在地點、好友代碼</td><td>所有登入的使用者（用於加好友與顯示行程成員）。</td></tr>
+          <tr><td>好友關係</td><td>你和對方。</td></tr>
+          <tr><td>行程</td><td>發起人與受邀成員；設為「公開」的行程，其他登入使用者也看得到並可加入。</td></tr>
+          <tr><td>收藏</td><td><strong>只有你自己。</strong></td></tr>
+          <tr><td>Gmail／電話、留資紀錄</td><td>只有專題製作者（資料庫管理者）。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">資料庫已設定「資料列層級權限」（Row Level Security）：上表的存取規則是由資料庫本身強制執行，不只是畫面上隱藏。</p>
+
+    <h2>5. 我們使用的第三方服務</h2>
+    <p>為了提供服務，部分資料會由下列服務處理。這些服務的伺服器可能位於臺灣以外的地區。</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>服務</th><th>處理的資料</th><th>用途</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Supabase</td><td>帳號、個人資料、貼文、照片、好友、行程、收藏</td><td>資料庫、登入與檔案儲存</td></tr>
+          <tr><td>Vercel</td><td>連線紀錄（如 IP 位址、瀏覽器類型）</td><td>網站主機與伺服器端功能</td></tr>
+          <tr><td>Google Maps Platform</td><td>店名與店家座標；景點座標（街景照片）</td><td>顯示 Google 地圖店家照片與街景</td></tr>
+          <tr><td>維基百科（Wikimedia）</td><td>約 100 公尺精度的座標</td><td>查詢附近景點與照片</td></tr>
+          <tr><td>OpenStreetMap（Overpass API）</td><td>約 100 公尺精度的座標</td><td>查詢附近咖啡廳、餐廳等店家</td></tr>
+          <tr><td>Google Fonts</td><td>連線紀錄（IP 位址）</td><td>載入英文字型</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>6. 瀏覽器儲存（Cookie 與本機儲存）</h2>
+    <p>拼途<strong>沒有使用廣告或追蹤用 Cookie</strong>。為了讓 App 正常運作，會在你的瀏覽器裡保存：</p>
+    <ul>
+      <li><strong>登入狀態</strong>（localStorage）：讓你不用每次重新登入；登出時會清除。</li>
+      <li><strong>附近推薦的暫存</strong>（sessionStorage）：保存 30 分鐘，關閉分頁就消失，減少重複查詢。</li>
+      <li><strong>舊版收藏與照片暫存</strong>（localStorage）：舊版本存在手機裡的收藏會在登入後搬到雲端並刪除；照片暫存可在「設定 → 清除已上傳的照片與文案」清除。</li>
+    </ul>
+
+    <h2>7. 資料保存與刪除</h2>
+    <ul>
+      <li>你的資料會保存到你要求刪除帳號、或本專題結束服務為止。</li>
+      <li>目前 App 內還沒有「自行刪除帳號」功能，請寫信給我們（見第 10 節），我們會在收到請求後 14 天內刪除你的帳號與相關資料（貼文、照片、個人資料、好友、行程、收藏、留資紀錄），並回信通知你。</li>
+      <li>專題若結束服務，會事先在網站公告，並在結束後刪除所有使用者資料。</li>
+    </ul>
+
+    <h2>8. 你的權利</h2>
+    <p>依《個人資料保護法》第 3 條，你對自己的個人資料可以行使下列權利（寫信即可，不收費）：</p>
+    <ul>
+      <li>查詢或請求閱覽</li>
+      <li>請求製給複製本</li>
+      <li>請求補充或更正</li>
+      <li>請求停止蒐集、處理或利用</li>
+      <li>請求刪除</li>
+    </ul>
+    <p>為確認是本人提出，我們可能會請你從註冊時使用的 Gmail 寄信，或用帳號登入後確認。</p>
+
+    <h2>9. 資料安全與其他</h2>
+    <ul>
+      <li>全站使用 HTTPS 加密連線；密碼以雜湊保存；API 金鑰只放在伺服器端。</li>
+      <li>任何網路服務都無法保證百分之百安全。若發生可能影響你權益的資料外洩，我們會盡快通知你。</li>
+      <li>本服務不是為未滿 13 歲的兒童設計；若你未成年，請在家長或監護人同意下使用。</li>
+      <li>本說明如有修改，會更新本頁上方的生效日期；重大變更會在 App 內公告。</li>
+    </ul>
+
+    <h2>10. 聯絡我們</h2>
+    <p>
+      對隱私權有任何問題，或想行使第 8 節的權利，請來信：<br />
+      <a href="mailto:abby931117@gmail.com">abby931117@gmail.com</a>
+    </p>
+
+    <footer>
+      法規依據：<a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?PCODE=I0050021" target="_blank" rel="noopener noreferrer">個人資料保護法（全國法規資料庫）</a><br />
+      © 2026 拼途 PUZZLE ME
+    </footer>
+  </main>
+</body>
+</html>

@@ -3075,3 +3075,50 @@ body {
   color: #ffffff;
   font-weight: 700;
 }
+
+/* ───── 滑卡上方的定位狀態列（附近推薦） ───── */
+.location-bar {
+  width: 100%;
+  max-width: 520px;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  font-size: 0.8rem;
+  color: #6f4f58;
+  text-align: center;
+}
+
+.location-bar-retry {
+  border: 1px solid rgba(143, 92, 105, 0.4);
+  background: #fff;
+  color: #8f5c69;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.location-bar-credit {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.65rem;
+  color: rgba(111, 79, 88, 0.7);
+}
+
+.card-distance {
+  white-space: nowrap;
+  font-weight: 600;
+  color: #8f5c69;
+}
+
+/* Google 地圖照片的作者標示：可點擊開啟作者頁面 */
+.photo-credit-link {
+  pointer-events: auto;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

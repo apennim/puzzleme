@@ -58,6 +58,8 @@
 | 2026-03-01 | project | 專題主題: AI 驅動的校園導航系統 | high | README.md | - | Active | - | - |
 | 2026-03-01 | lang | 程式語言: Python + React (前後端分離) | high | src/ | - | Active | - | - |
 | 2026-10-13 | auth | 登入改為 Gmail/電話+密碼（/api/account 以 secret key 建帳號），個人資料頁改存 profiles 表＋Storage，重新登入資料保留 | high | [VERIFIED] tsc | - | Active | - | - |
+| 2026-12-04 | api | 店家卡片照片改用 Google 地圖：Vercel Function /api/place-photo（Places API (New) Text Search → Place Photo skipHttpRedirect 取 photoUri），金鑰 GOOGLE_PLACES_KEY 僅伺服器端、需 Supabase 登入 token、回應 no-store（條款禁止快取 photo name）、離卡片座標 >300m 視為找錯店；Text Search 取前 5 筆挑 300m 內最近且有照片者；本機由 vite.config.ts 中介層執行 api/*.ts，且僅本機開發＋loopback 來源可免登入測試 | medium | [SEARCHED] developers.google.com place-photos／text-search／pricing；[VERIFIED] 真金鑰本機實測：板橋 8 家店 5 家換成 Google 地圖照片，其餘 3 家 Google 查無此店→退回街景 | - | Active | - | - |
+| 2026-12-04 | feature | 滑卡依即時定位推薦：watchPosition（移動 ≥300m 才更新）→ 中文維基 GeoSearch（景點＋照片）＋ OSM Overpass（店家為主，4 台伺服器同時請求取最快、失敗自動重試 2 次；維基過濾車站／捷運等條目）；牌堆前 3 張保證最近的 2 家咖啡廳＋1 家餐廳，500m 內精選卡每 3 張穿插一張，座標取到小數 3 位、sessionStorage 快取 30 分；免 API key，失敗退回 cardData.json | medium | [VERIFIED] curl 測試兩個 API＋tsc＋模擬定位本機畫面 | - | Active | - | - |
 | 2026-11-01 | feature | 每月路線拼圖：前端在 27 日～月底用既有 trips 資料當場統計（不需伺服器排程／新資料表），只算有朋友 joined 的共享行程；照片拼圖用 SVG clipPath、路線用 Leaflet | high | [VERIFIED] tsc＋假資料截圖 | - | Active | - | - |
 | 2026-10-31 | design | 中文字型改用 LINE Seed TW（OFL 1.1，保留名稱需改名）→ 自架分片 WOFF2「PuzzleMe Sans TC」（scripts/build_chinese_webfont.py 產生），英文維持 Inter | high | [VERIFIED] seed.line.me 授權頁＋license.txt＋vite build | - | Active | - | - |
 | 2026-10-31 | db | 行程設定 visibility／max_members／max_stops／allow_member_stops 存在 trips；新增 trip_stops；人數與景點上限用 security definer trigger 在資料庫端強制 | medium | [VERIFIED] tsc＋本機畫面 | - | Active | - | - |

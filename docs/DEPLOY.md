@@ -77,6 +77,25 @@ npm --prefix frontend run dev
 
 接上以後行為：程式會先查該座標有沒有街景涵蓋（`metadata` 端點完全免費、不計費），有的話换成真實街景並在卡片標「© Google 街景」，沒有涵蓋就維持原本策展的照片，不會出現破圖。程式碼在 [`frontend/src/lib/streetView.ts`](../frontend/src/lib/streetView.ts)、[`frontend/src/hooks/useCardPhoto.ts`](../frontend/src/hooks/useCardPhoto.ts)。
 
+## 5-1. 店家卡片的 Google 地圖照片（選用，可跳過）
+
+滑卡的「附近推薦」裡，咖啡廳、餐廳等店家來自 OpenStreetMap，本身沒有照片。設定這步之後，店家卡片會改用**該店在 Google 地圖上的照片**（第一張），並在照片右下角標示作者（Google 規定，可點開作者頁面）。沒設定也能正常使用：店家卡片依序退回 Google 街景（有設定第 5 步時）→ 類別圖示。
+
+跟第 5 步不同：**這把金鑰只能放在伺服器端**（Vercel Function），不能加 `VITE_` 前綴，也不能直接用第 5 步那把（那把已經限制成只能打 Street View）。
+
+1. Google Cloud Console → **APIs & Services → Library**，搜尋 **Places API (New)**，按 **Enable**（注意是 New，不是舊版 Places API）。
+2. **Credentials → Create Credentials → API key**，建立一把新的金鑰：
+   - **Application restrictions** 選 **None**（金鑰只在 Vercel 伺服器上使用，不會出現在網頁原始碼）
+   - **API restrictions** 選 **Restrict key**，只勾 **Places API (New)**
+3. 把金鑰加到環境變數 **`GOOGLE_PLACES_KEY`**（沒有 `VITE_` 前綴）：
+   - Vercel → Project → Settings → **Environment Variables**
+   - 本機開發：`frontend/.env.local`（`npm run dev` 時由 vite.config.ts 的本機 API 中介層讀取）
+4. 建議在 **Billing → Budgets & alerts** 設預算警報，並在 **APIs & Services → Places API (New) → Quotas** 把每日請求數上限調低（例如每天 300 次），避免意外暴增。
+
+**費用（2026-12 查詢 Google 官方價目表，實際以 Google 帳單頁為準）**：每張店家卡片 = 1 次 Text Search（含照片欄位屬 Pro SKU）＋ 1 次 Place Photo。Google 價目表上 Place Details Photos 每月有 1,000 次免費額度，之後每 1,000 次 7 美元；Text Search Pro 的免費額度與單價請到 [價目表](https://developers.google.com/maps/billing-and-pricing/pricing) 確認。程式只對「畫面上這張和下一張」卡片查照片，用量 ≈ 使用者實際看過的店家數。
+
+安全設計：`/api/place-photo` 只接受**已登入使用者**（帶 Supabase access token）的請求；回應不快取（Google 條款禁止快取照片名稱）。程式碼在 [`frontend/api/place-photo.ts`](../frontend/api/place-photo.ts)、[`frontend/src/lib/googlePlacePhoto.ts`](../frontend/src/lib/googlePlacePhoto.ts)、[`frontend/src/hooks/useCardPhoto.ts`](../frontend/src/hooks/useCardPhoto.ts)。
+
 ## 6. 好友系統的地基：Supabase Auth 匿名登入（必做，好友功能的前提）
 
 原本的登入只是把暱稱存在瀏覽器 `localStorage`，換裝置就是另一個人、任何人都能打一樣的暱稱冒充，沒辦法在這之上蓋好友、聊天這種需要「穩定指認出同一個人」的功能。現在改成呼叫 Supabase Auth 的**匿名登入**（`signInAnonymously`）：畫面上使用者體感完全不變（一樣只要打暱稱），但背後會拿到一個真正的帳號 `auth.uid()`，之後加好友、貼文按讚都能直接用它做權限判斷。
@@ -113,7 +132,7 @@ npm --prefix frontend run dev
 
 **注意**：
 - 先前用匿名帳號登入的試用者，在同一個瀏覽器仍可繼續使用，但匿名帳號沒有帳密，**登出後就找不回來**；請他們登出後用帳密重新登入一次（會是新帳號）。舊版存在 `localStorage` 的個人資料頁內容不會自動搬到雲端。
-- `/api/account` 是 Vercel 伺服器端函式，`npm run dev`（純 Vite）不會跑它，本機要測登入請用 `vercel dev`，或直接在 Vercel 預覽部署上測。
+- `/api/account` 是 Vercel 伺服器端函式。`npm run dev` 會透過 `vite.config.ts` 的本機 API 中介層執行 `frontend/api/*.ts`（需要 `.env.local` 裡有對應的伺服器端金鑰），也可以用 `vercel dev` 或 Vercel 預覽部署測試。
 
 程式碼在 [`frontend/src/hooks/useProfile.ts`](../frontend/src/hooks/useProfile.ts)、[`frontend/src/components/ProfilePage.tsx`](../frontend/src/components/ProfilePage.tsx)。
 

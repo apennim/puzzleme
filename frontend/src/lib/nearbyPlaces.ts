@@ -1,0 +1,381 @@
+/**
+ * 依使用者目前座標，抓附近的「景點」與「店家」，轉成滑卡用的 SwipeCardData。
+ *
+ * 資料來源（都免費、免 API key、瀏覽器可直接呼叫）：
+ * 1. 中文維基百科 GeoSearch API —— 附近有條目的景點／古蹟，通常附 Wikimedia Commons 照片。
+ *    https://www.mediawiki.org/wiki/API:Geosearch
+ * 2. OpenStreetMap Overpass API —— 附近的咖啡廳、餐廳、甜點、書店、公園等店家。
+ *    https://wiki.openstreetmap.org/wiki/Overpass_API
+ *    資料授權 ODbL，畫面上需標示「© OpenStreetMap contributors」。
+ *
+ * 任一來源失敗都不會讓整體失敗：拿得到多少就回傳多少，全部失敗則回傳空陣列，
+ * 呼叫端會退回 cardData.json 的預設卡片。
+ */
+
+// @ts-ignore
+import * as turf from '@turf/turf';
+import type { SwipeCardData } from '../components/SwipeDeck';
+
+/** 維基景點搜尋半徑（公尺，API 上限 10000） */
+const WIKI_RADIUS = 2000;
+/** 店家搜尋半徑（公尺）—— 走路可到的範圍 */
+const SHOP_RADIUS = 800;
+
+/** 公開 Overpass 伺服器常常滿載，依序嘗試，有一台成功就好 */
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+];
+
+/** 全部伺服器都失敗時，隔多久再整批重試（毫秒）；陣列長度 = 重試次數 */
+const OSM_RETRY_DELAYS_MS = [3000, 8000];
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const t = window.setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => {
+      window.clearTimeout(t);
+      reject(new DOMException('Aborted', 'AbortError'));
+    });
+  });
+}
+
+/** 單一 Overpass 伺服器最多等幾毫秒，逾時就換下一台（公開伺服器滿載時常常卡很久） */
+const OVERPASS_TIMEOUT_MS = 15000;
+
+/** 座標只取到小數第 3 位（約 100 公尺）：保護隱私，也讓快取比較容易命中 */
+function roundCoord(n: number): number {
+  return Math.round(n * 1000) / 1000;
+}
+
+function distanceMeters(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  return turf.distance(turf.point([aLng, aLat]), turf.point([bLng, bLat]), { units: 'meters' });
+}
+
+export function formatDistance(m: number): string {
+  return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+}
+
+// ───────────── 沒有照片時的替代圖：依類別產生漸層 + 圖示的 SVG ─────────────
+
+interface Category {
+  label: string;
+  emoji: string;
+  colors: [string, string];
+}
+
+const CATEGORIES: Record<string, Category> = {
+  cafe: { label: '咖啡廳', emoji: '☕', colors: ['#8f5c69', '#c29c8f'] },
+  restaurant: { label: '餐廳', emoji: '🍜', colors: ['#c0613f', '#e8a87c'] },
+  fast_food: { label: '小吃', emoji: '🥟', colors: ['#d08a3c', '#f2c879'] },
+  ice_cream: { label: '冰品', emoji: '🍧', colors: ['#5f9ea0', '#a8d8d8'] },
+  food_court: { label: '美食廣場', emoji: '🍱', colors: ['#c0613f', '#f2c879'] },
+  bakery: { label: '麵包店', emoji: '🥐', colors: ['#b5835a', '#ecd2a8'] },
+  confectionery: { label: '甜點', emoji: '🍰', colors: ['#c76b8f', '#f3c1d3'] },
+  books: { label: '書店', emoji: '📚', colors: ['#4f6d7a', '#a9c4cf'] },
+  gift: { label: '選物店', emoji: '🎁', colors: ['#7a5c8f', '#c9b3dc'] },
+  craft: { label: '手作', emoji: '🧵', colors: ['#7a5c8f', '#e0c3a8'] },
+  tea: { label: '茶飲', emoji: '🧋', colors: ['#6b8f5c', '#c2d6a8'] },
+  attraction: { label: '景點', emoji: '📸', colors: ['#3f7cac', '#9cc3e0'] },
+  museum: { label: '博物館', emoji: '🏛️', colors: ['#5c6b8f', '#b3bfdc'] },
+  gallery: { label: '藝廊', emoji: '🖼️', colors: ['#8f5c7a', '#dcb3c9'] },
+  viewpoint: { label: '觀景點', emoji: '🌅', colors: ['#e07a5f', '#f2cc8f'] },
+  park: { label: '公園', emoji: '🌳', colors: ['#4f8f5c', '#a8d6b3'] },
+  historic: { label: '古蹟', emoji: '🏯', colors: ['#8f6b4f', '#d6bfa8'] },
+  place: { label: '景點', emoji: '📍', colors: ['#8f5c69', '#c29c8f'] },
+};
+
+const placeholderCache = new Map<string, string>();
+
+function placeholderImage(cat: Category): string {
+  const cached = placeholderCache.get(cat.label);
+  if (cached) return cached;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${cat.colors[0]}"/><stop offset="1" stop-color="${cat.colors[1]}"/></linearGradient></defs><rect width="640" height="480" fill="url(#g)"/><text x="320" y="270" font-size="150" text-anchor="middle">${cat.emoji}</text></svg>`;
+  const uri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  placeholderCache.set(cat.label, uri);
+  return uri;
+}
+
+// ───────────── 來源 1：維基百科附近條目（景點） ─────────────
+
+interface WikiPage {
+  pageid: number;
+  title: string;
+  description?: string;
+  coordinates?: Array<{ lat: number; lon: number }>;
+  thumbnail?: { source: string };
+}
+
+/**
+ * 行政區、車站、學校這類條目不太算「可以去逛的景點」，過濾掉。
+ * 維基標題常帶消歧義括號，例如「中山站 (臺北市)」，所以先去掉括號再比對結尾。
+ */
+const WIKI_EXCLUDE_SUFFIX = /(站|村|里|區|鄉|鎮|市|路|街道|國民小學|國小|國中|中學|高中|大學|學院|醫院|大樓|公司|銀行|交易所|酒店|飯店|展|線|號誌|隧道|橋|交流道|出口)$/;
+const WIKI_EXCLUDE_ANY = /(捷運|車站|機廠|變電所|地下街|停車場|事件|選區|行政|郵局|便利商店|超商|超市|連鎖)/;
+
+function isWikiSight(title: string): boolean {
+  const base = title.replace(/\s*[（(][^）)]*[）)]\s*$/, '');
+  return !WIKI_EXCLUDE_SUFFIX.test(base) && !WIKI_EXCLUDE_ANY.test(title);
+}
+
+async function fetchWikipediaPlaces(lat: number, lng: number, signal: AbortSignal): Promise<SwipeCardData[]> {
+  const params = new URLSearchParams({
+    action: 'query',
+    generator: 'geosearch',
+    ggscoord: `${lat}|${lng}`,
+    ggsradius: String(WIKI_RADIUS),
+    ggslimit: '30',
+    prop: 'pageimages|coordinates|description',
+    piprop: 'thumbnail',
+    pithumbsize: '960',
+    format: 'json',
+    formatversion: '2',
+    origin: '*', // 允許跨來源（CORS）匿名請求
+    variant: 'zh-tw', // 繁簡轉換：輸出台灣正體
+  });
+  // 維基搜尋忙碌時會回 HTTP 200 但內容是 { error: cirrussearch-too-busy-error }，要當失敗處理並重試一次
+  let data: { query?: { pages?: WikiPage[] }; error?: { code: string } } | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`https://zh.wikipedia.org/w/api.php?${params}`, { signal });
+      if (!res.ok) throw new Error(`Wikipedia ${res.status}`);
+      data = await res.json();
+      if (data?.error) throw new Error(`Wikipedia ${data.error.code}`);
+      break;
+    } catch (e) {
+      if (signal.aborted || attempt === 1) throw e;
+      await sleep(2000, signal);
+    }
+  }
+  const pages: WikiPage[] = data?.query?.pages ?? [];
+
+  return pages
+    .filter((p) => p.coordinates?.[0] && isWikiSight(p.title))
+    .map((p) => {
+      const c = p.coordinates![0];
+      const cat = CATEGORIES.place;
+      return {
+        id: `wiki-${p.pageid}`,
+        title: p.title,
+        description: p.description ?? '維基百科上的附近景點',
+        lat: c.lat,
+        lng: c.lon,
+        image: p.thumbnail?.source ?? placeholderImage(cat),
+        photoCredit: p.thumbnail ? `${p.title} · 維基百科 / Wikimedia Commons` : undefined,
+        tags: [cat.label],
+        source: 'wikipedia' as const,
+      };
+    });
+}
+
+// ───────────── 來源 2：OpenStreetMap 附近店家 ─────────────
+
+interface OsmElement {
+  type: 'node' | 'way' | 'relation';
+  id: number;
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
+  tags?: Record<string, string>;
+}
+
+function osmCategory(tags: Record<string, string>): Category {
+  if (tags.cuisine && /bubble_tea|tea/.test(tags.cuisine)) return CATEGORIES.tea;
+  const key = tags.amenity ?? tags.shop ?? tags.tourism ?? tags.leisure ?? (tags.historic ? 'historic' : '');
+  return CATEGORIES[key] ?? CATEGORIES.place;
+}
+
+function osmAddress(tags: Record<string, string>): string | undefined {
+  if (tags['addr:full']) return tags['addr:full'];
+  const parts = [tags['addr:city'], tags['addr:district'], tags['addr:street'], tags['addr:housenumber'] && `${tags['addr:housenumber']} 號`];
+  const s = parts.filter(Boolean).join('');
+  return s || undefined;
+}
+
+async function fetchOsmPlaces(lat: number, lng: number, signal: AbortSignal): Promise<SwipeCardData[]> {
+  const around = `around:${SHOP_RADIUS},${lat},${lng}`;
+  const query = `[out:json][timeout:20];
+(
+  nwr(${around})["amenity"~"^(cafe|restaurant|fast_food|ice_cream|food_court)$"]["name"];
+  nwr(${around})["shop"~"^(bakery|confectionery|books|gift|craft|tea)$"]["name"];
+  nwr(${around})["tourism"~"^(attraction|museum|gallery|viewpoint)$"]["name"];
+  nwr(${around})["leisure"="park"]["name"];
+  nwr(${around})["historic"]["name"];
+);
+out center tags 80;`;
+
+  // 同時向所有伺服器發請求，誰先回傳有效 JSON 就用誰（Promise.any），其他的立刻取消。
+  // 公開伺服器滿載時常回 502／504，或回 HTTP 200 的 XML 錯誤頁（res.json() 會失敗），都算這台失敗。
+  const tryAllEndpoints = async (): Promise<OsmElement[]> => {
+    const race = new AbortController();
+    const onAbort = () => race.abort();
+    signal.addEventListener('abort', onAbort);
+    const timer = window.setTimeout(() => race.abort(), OVERPASS_TIMEOUT_MS);
+    try {
+      return await Promise.any(
+        OVERPASS_ENDPOINTS.map(async (endpoint) => {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            body: new URLSearchParams({ data: query }),
+            signal: race.signal,
+          });
+          if (!res.ok) throw new Error(`Overpass ${res.status}`);
+          const data = await res.json();
+          if (!Array.isArray(data?.elements)) throw new Error('Overpass bad response');
+          return data.elements as OsmElement[];
+        }),
+      );
+    } finally {
+      window.clearTimeout(timer);
+      race.abort(); // 取消其他還在跑的請求
+      signal.removeEventListener('abort', onAbort);
+    }
+  };
+
+  let elements: OsmElement[] | null = null;
+  for (let attempt = 0; attempt <= OSM_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      elements = await tryAllEndpoints();
+      break;
+    } catch (e) {
+      if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      if (attempt === OSM_RETRY_DELAYS_MS.length) throw e;
+      await sleep(OSM_RETRY_DELAYS_MS[attempt], signal);
+    }
+  }
+
+  return (elements ?? [])
+    .map((el): SwipeCardData | null => {
+      const tags = el.tags ?? {};
+      const name = tags['name:zh-Hant'] ?? tags['name:zh_Hant'] ?? tags['name:zh'] ?? tags.name;
+      const pLat = el.lat ?? el.center?.lat;
+      const pLng = el.lon ?? el.center?.lon;
+      if (!name || pLat == null || pLng == null) return null;
+      const cat = osmCategory(tags);
+      // OSM 的 image 標籤偶爾會有 Wikimedia 照片，有就用
+      const photo = tags.image?.startsWith('https://upload.wikimedia.org/') ? tags.image : undefined;
+      return {
+        id: `osm-${el.type}-${el.id}`,
+        title: name,
+        description: tags.description ?? `附近的${cat.label}`,
+        lat: pLat,
+        lng: pLng,
+        image: photo ?? placeholderImage(cat),
+        photoCredit: '© OpenStreetMap contributors',
+        address: osmAddress(tags),
+        tags: [cat.label],
+        source: 'osm',
+      };
+    })
+    .filter((c): c is SwipeCardData => c !== null);
+}
+
+// ───────────── 合併、去重、依距離排序 ─────────────
+
+const CACHE_PREFIX = 'puzzleme:nearby:v2:';
+const CACHE_TTL_MS = 30 * 60 * 1000;
+
+function readCache(key: string): SwipeCardData[] | null {
+  try {
+    const raw = sessionStorage.getItem(CACHE_PREFIX + key);
+    if (!raw) return null;
+    const { at, cards } = JSON.parse(raw) as { at: number; cards: SwipeCardData[] };
+    return Date.now() - at < CACHE_TTL_MS ? cards : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(key: string, cards: SwipeCardData[]) {
+  try {
+    sessionStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ at: Date.now(), cards }));
+  } catch {
+    // 隱私模式或空間不足：不快取也沒關係
+  }
+}
+
+export interface NearbyResult {
+  cards: SwipeCardData[];
+  /** 有哪些來源成功，用來在畫面上標示資料出處 */
+  sources: Array<'wikipedia' | 'osm'>;
+}
+
+/**
+ * 取得附近推薦卡片：景點（維基）與店家（OSM）交錯排列，各自由近到遠，
+ * 讓滑卡時不會連續一大串都是餐廳。每張卡會帶 distance（公尺）。
+ */
+export async function fetchNearbyPlaces(
+  rawLat: number,
+  rawLng: number,
+  signal: AbortSignal,
+  /** 維基結果通常比 Overpass 快很多：先回傳一次部分結果，讓使用者不用乾等 */
+  onPartial?: (partial: NearbyResult) => void,
+): Promise<NearbyResult> {
+  const lat = roundCoord(rawLat);
+  const lng = roundCoord(rawLng);
+  const cacheKey = `${lat},${lng}`;
+  const cached = readCache(cacheKey);
+  if (cached) {
+    const sources = Array.from(new Set(cached.map((c) => c.source).filter(Boolean))) as NearbyResult['sources'];
+    return { cards: cached, sources };
+  }
+
+  const withDistance = (cards: SwipeCardData[]) =>
+    cards
+      .map((c) => ({ ...c, distance: distanceMeters(lat, lng, c.lat, c.lng) }))
+      .sort((a, b) => a.distance - b.distance);
+
+  const wikiPromise = fetchWikipediaPlaces(lat, lng, signal);
+  const osmPromise = fetchOsmPlaces(lat, lng, signal);
+  let osmDone = false;
+  osmPromise.then(
+    () => (osmDone = true),
+    () => (osmDone = true),
+  );
+  wikiPromise
+    .then((cards) => {
+      if (!osmDone && !signal.aborted && cards.length > 0) {
+        onPartial?.({ cards: withDistance(cards), sources: ['wikipedia'] });
+      }
+    })
+    .catch(() => {});
+
+  const [wiki, osm] = await Promise.allSettled([wikiPromise, osmPromise]);
+  if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+
+  const wikiCards = wiki.status === 'fulfilled' ? withDistance(wiki.value) : [];
+  const osmCards = osm.status === 'fulfilled' ? withDistance(osm.value) : [];
+
+  // 同名去重（維基與 OSM 常常同時有同一個景點，保留有照片的維基版本）
+  const seen = new Set<string>();
+  const dedupe = (c: SwipeCardData) => {
+    const key = c.title.replace(/\s/g, '');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
+  // OSM 先去重：同名時保留 OSM 版本（有類別、地址），維基的同名景點就不重複出現
+  const shops = osmCards.filter(dedupe);
+  const sights = wikiCards.filter(dedupe);
+
+  // 交錯：店家、店家、景點、店家、店家、景點……（以咖啡廳、餐廳、店家為主，穿插景點）
+  const cards: SwipeCardData[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < sights.length || j < shops.length) {
+    if (j < shops.length) cards.push(shops[j++]);
+    if (j < shops.length) cards.push(shops[j++]);
+    if (i < sights.length) cards.push(sights[i++]);
+  }
+
+  const sources: NearbyResult['sources'] = [];
+  if (wiki.status === 'fulfilled') sources.push('wikipedia');
+  if (osm.status === 'fulfilled') sources.push('osm');
+
+  const limited = cards.slice(0, 40);
+  // 兩個來源都成功才快取，避免把「Overpass 剛好滿載」的殘缺結果存 30 分鐘
+  if (sources.length === 2 && limited.length > 0) writeCache(cacheKey, limited);
+  return { cards: limited, sources };
+}

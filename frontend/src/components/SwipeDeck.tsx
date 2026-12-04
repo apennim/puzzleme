@@ -2,6 +2,10 @@ import { motion, useAnimationControls } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import cardDataRaw from '../assets/cardData.json';
 import { useCardPhoto } from '../hooks/useCardPhoto';
+import { useUserLocation } from '../hooks/useUserLocation';
+import { fetchNearbyPlaces, formatDistance, type NearbyResult } from '../lib/nearbyPlaces';
+// @ts-ignore
+import * as turf from '@turf/turf';
 
 export interface SwipeCardData {
   id: string;
@@ -14,6 +18,59 @@ export interface SwipeCardData {
   address?: string;
   tags?: string[];
   isSP?: boolean;
+  /** 距離使用者目前位置（公尺），有定位時才有 */
+  distance?: number;
+  /** 卡片資料來源：策展（cardData.json）／維基百科／OpenStreetMap */
+  source?: 'curated' | 'wikipedia' | 'osm';
+}
+
+/** 精選卡片離使用者在這個距離（公尺）內，就排在附近推薦最前面；太遠會把真正就在旁邊的店家擠到後面 */
+const CURATED_NEARBY_METERS = 500;
+
+function loadCuratedCards(): SwipeCardData[] {
+  return (cardDataRaw.cards as SwipeCardData[]).map((card) => ({
+    ...card,
+    isSP: card.isSP || false,
+    source: 'curated' as const,
+  }));
+}
+
+const CAFE_TAGS = ['咖啡廳'];
+const FOOD_TAGS = ['餐廳', '小吃', '美食廣場'];
+/** 前幾張一定要有的店家數：最近的咖啡廳 2 家＋餐廳 1 家（附近有的話） */
+const FRONT_CAFES = 2;
+const FRONT_RESTAURANTS = 1;
+/** 附近的精選卡每隔幾張穿插一張 */
+const CURATED_EVERY = 3;
+
+const hasTag = (c: SwipeCardData, list: string[]) => Boolean(c.tags?.some((t) => list.includes(t)));
+const byDistance = (a: SwipeCardData, b: SwipeCardData) => (a.distance ?? Infinity) - (b.distance ?? Infinity);
+
+/**
+ * 組出附近推薦牌堆：
+ * 1. 最前面放「最近的 2 家咖啡廳＋1 家餐廳」（依距離排），確保一打開就看得到吃喝的地方；
+ * 2. 其餘照 nearbyPlaces 的順序（店家、店家、景點…），附近的精選卡每 3 張穿插一張，
+ *    不會一次全部擋在前面。
+ */
+function buildNearbyDeck(curated: SwipeCardData[], fetched: SwipeCardData[]): SwipeCardData[] {
+  const pool = [...curated, ...fetched].sort(byDistance);
+  const picks = [
+    ...pool.filter((c) => hasTag(c, CAFE_TAGS)).slice(0, FRONT_CAFES),
+    ...pool.filter((c) => hasTag(c, FOOD_TAGS) && !hasTag(c, CAFE_TAGS)).slice(0, FRONT_RESTAURANTS),
+  ].sort(byDistance);
+  const picked = new Set(picks.map((c) => c.id));
+
+  const restCurated = curated.filter((c) => !picked.has(c.id));
+  const rest: SwipeCardData[] = [];
+  let ci = 0;
+  fetched
+    .filter((c) => !picked.has(c.id))
+    .forEach((c, i) => {
+      if (i % CURATED_EVERY === CURATED_EVERY - 1 && ci < restCurated.length) rest.push(restCurated[ci++]);
+      rest.push(c);
+    });
+  rest.push(...restCurated.slice(ci));
+  return [...picks, ...rest];
 }
 
 interface SwipeDeckProps {
@@ -34,18 +91,73 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
   // 卸載時清掉尚未觸發的換卡計時器
   useEffect(() => () => window.clearTimeout(swipeTimer.current), []);
 
-  // 初始化卡片資料
-  useEffect(() => {
-    const allCards = (cardDataRaw.cards as SwipeCardData[]).map((card) => ({
-      ...card,
-      isSP: card.isSP || false,
-    }));
+  // 已經滑過的卡片 id：位置更新、重新產生牌堆時不要再出現
+  const swipedRef = useRef<Set<string>>(new Set());
 
-    // 隨機打亂卡片順序
-    const shuffled = [...allCards].sort(() => Math.random() - 0.5);
+  // 即時定位 → 附近推薦
+  const { location, status: locStatus, relocate } = useUserLocation();
+  const [nearbyState, setNearbyState] = useState<'idle' | 'loading' | 'ready' | 'empty' | 'failed'>('idle');
+  const [nearbyCount, setNearbyCount] = useState(0);
+  const [sources, setSources] = useState<NearbyResult['sources']>([]);
+
+  // 初始化卡片資料：還沒拿到定位前，先顯示精選卡片（隨機順序），不讓畫面空著等
+  useEffect(() => {
+    const shuffled = loadCuratedCards().sort(() => Math.random() - 0.5);
     setDeck(shuffled);
     setLastAction('準備好開始滑卡了！');
   }, []);
+
+  // 拿到（或移動後更新）位置時，抓附近景點與店家，換掉牌堆中「還沒滑到」的卡片
+  useEffect(() => {
+    if (!location) return;
+    const controller = new AbortController();
+    setNearbyState('loading');
+
+    const apply = ({ cards: fetched, sources: ok }: NearbyResult, final: boolean) => {
+        // 附近的精選卡片（例如人在大稻埕）也一起推薦
+        const curatedNearby = loadCuratedCards()
+          .map((c) => ({
+            ...c,
+            distance: turf.distance(turf.point([location.lng, location.lat]), turf.point([c.lng, c.lat]), {
+              units: 'meters',
+            }) as number,
+          }))
+          .filter((c) => c.distance <= CURATED_NEARBY_METERS)
+          .sort((a, b) => a.distance - b.distance);
+
+        const curatedTitles = new Set(curatedNearby.map((c) => c.title));
+        const notSwiped = (c: SwipeCardData) => !swipedRef.current.has(c.id);
+        const merged = buildNearbyDeck(
+          curatedNearby.filter(notSwiped),
+          fetched.filter((c) => !curatedTitles.has(c.title)).filter(notSwiped),
+        );
+
+        setSources(ok);
+        if (merged.length === 0) {
+          if (final) setNearbyState(ok.length === 0 ? 'failed' : 'empty');
+          return;
+        }
+        setNearbyCount(merged.length);
+        if (final) setNearbyState('ready');
+        // 正在看的「附近推薦」卡保留（避免看到一半突然被換掉），後面整批換成新的推薦。
+        // 定位完成前顯示的預設精選卡（沒有 distance）跟使用者所在地無關，直接換掉。
+        // 例外：滑卡動畫進行中一定要保留 top，因為 commitSwipe 稍後會用 slice(1) 把它移掉。
+        setDeck((prev) => {
+          const top = prev[0];
+          if (!top || (top.distance == null && !busyRef.current)) return merged;
+          return [top, ...merged.filter((c) => c.id !== top.id)];
+        });
+        setLastAction('📍 已換成你附近的景點與店家');
+    };
+
+    fetchNearbyPlaces(location.lat, location.lng, controller.signal, (partial) => apply(partial, false))
+      .then((result) => apply(result, true))
+      .catch(() => {
+        if (!controller.signal.aborted) setNearbyState('failed');
+      });
+
+    return () => controller.abort();
+  }, [location]);
 
   const topCard = deck[0];
   const nextCard = deck[1];
@@ -58,6 +170,7 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
 
   // 真正把卡片處理掉（不含動畫）
   const commitSwipe = (card: SwipeCardData, direction: 'left' | 'right') => {
+    swipedRef.current.add(card.id);
     if (direction === 'right') {
       onMatch(card);
       setLastAction(card.isSP ? `✨ 稀有 SP！${card.title} 已加入行程！` : `✅ Match: ${card.title}`);
@@ -99,6 +212,13 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
   return (
     <section className="card">
       <div className="card-body swipe-board">
+        <LocationBar
+          locStatus={locStatus}
+          nearbyState={nearbyState}
+          nearbyCount={nearbyCount}
+          sources={sources}
+          onRelocate={relocate}
+        />
         <div className="swipe-status" style={{ minHeight: '24px' }}>
           {lastAction && <span>{lastAction}</span>}
         </div>
@@ -152,13 +272,33 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
               <div className="swipe-card-media">
                 <div className="card-image" style={{ backgroundImage: `url(${topPhoto.src})` }} />
                 <div className="swipe-card-gradient" />
-                {topPhoto.credit && (
-                  <span className="photo-credit">{topPhoto.credit}</span>
-                )}
+                {topPhoto.credit &&
+                  (topPhoto.creditUrl ? (
+                    // Google 地圖照片：作者標示要可以點（開新分頁），點擊時不要觸發拖曳卡片
+                    <a
+                      className="photo-credit photo-credit-link"
+                      href={topPhoto.creditUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      {topPhoto.credit}
+                    </a>
+                  ) : (
+                    <span className="photo-credit">{topPhoto.credit}</span>
+                  ))}
               </div>
               <div className="swipe-card-info">
                 <h3 className="card-title">{topCard.title}</h3>
-                {topCard.address && <p className="card-address">{topCard.address}</p>}
+                {(topCard.address || topCard.distance != null) && (
+                  <p className="card-address">
+                    {topCard.address}
+                    {topCard.address && topCard.distance != null && ' · '}
+                    {topCard.distance != null && (
+                      <span className="card-distance">距離你 {formatDistance(topCard.distance)}</span>
+                    )}
+                  </p>
+                )}
                 {topCard.tags && topCard.tags.length > 0 && (
                   <div className="tag-row">
                     {topCard.tags.map((tag, i) => (
@@ -200,6 +340,65 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
         </div>
       </div>
     </section>
+  );
+}
+
+interface LocationBarProps {
+  locStatus: ReturnType<typeof useUserLocation>['status'];
+  nearbyState: 'idle' | 'loading' | 'ready' | 'empty' | 'failed';
+  nearbyCount: number;
+  sources: NearbyResult['sources'];
+  onRelocate: () => void;
+}
+
+/** 牌堆上方的定位狀態列：告訴使用者現在看到的是「附近推薦」還是「精選景點」 */
+function LocationBar({ locStatus, nearbyState, nearbyCount, sources, onRelocate }: LocationBarProps) {
+  let text: string;
+  let showRetry = false;
+  if (locStatus === 'unsupported') {
+    text = '此瀏覽器不支援定位，顯示精選景點';
+  } else if (locStatus === 'denied') {
+    text = '未開啟定位權限，顯示精選景點';
+    showRetry = true;
+  } else if (locStatus === 'error') {
+    text = '暫時抓不到位置，顯示精選景點';
+    showRetry = true;
+  } else if (locStatus === 'locating' || nearbyState === 'idle') {
+    text = '正在取得你的位置…';
+  } else if (nearbyState === 'loading') {
+    text = '正在搜尋附近的咖啡廳、餐廳與店家…';
+  } else if (nearbyState === 'ready') {
+    text = sources.includes('osm')
+      ? `依你目前位置推薦 ${nearbyCount} 個地點`
+      : `目前只載入到附近景點，店家資料暫時抓不到（可按重新定位再試）`;
+    showRetry = true;
+  } else if (nearbyState === 'empty') {
+    text = '附近沒有找到推薦地點，顯示精選景點';
+    showRetry = true;
+  } else {
+    text = '附近推薦暫時無法載入，顯示精選景點';
+    showRetry = true;
+  }
+
+  const credits = [
+    sources.includes('wikipedia') && '維基百科',
+    sources.includes('osm') && '© OpenStreetMap contributors',
+  ].filter(Boolean);
+
+  return (
+    <div className="location-bar" role="status">
+      <span className="location-bar-text">
+        <span aria-hidden="true">📍</span> {text}
+      </span>
+      {showRetry && (
+        <button type="button" className="location-bar-retry" onClick={onRelocate}>
+          重新定位
+        </button>
+      )}
+      {nearbyState === 'ready' && credits.length > 0 && (
+        <span className="location-bar-credit">資料來源：{credits.join('、')}</span>
+      )}
+    </div>
   );
 }
 

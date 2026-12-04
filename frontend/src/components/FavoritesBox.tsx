@@ -20,7 +20,7 @@ function FavoritesBox({ favorites, onClose, onOpenDetail }: FavoritesBoxProps) {
 
       <div className="favorites-list">
         {favorites.length === 0 && (
-          <p className="favorites-empty">尚未收藏任何景點，去「滑卡」右滑喜歡的地方吧！</p>
+          <p className="favorites-empty">尚未收藏任何景點，去「滑卡」左滑喜歡的地方吧！</p>
         )}
         {favorites.map((f) => (
           <button

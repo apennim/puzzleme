@@ -48,7 +48,7 @@ function StopPicker({
           </button>
         </div>
         {options.length === 0 ? (
-          <p className="friend-trip-empty">收藏裡沒有其他景點了，先到「滑卡」右滑收藏幾個吧！</p>
+          <p className="friend-trip-empty">收藏裡沒有其他景點了，先到「滑卡」左滑收藏幾個吧！</p>
         ) : (
           <div className="trip-stop-picker">
             {options.map((place) => (

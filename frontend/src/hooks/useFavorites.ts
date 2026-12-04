@@ -23,7 +23,7 @@ function readFavorites(): FavoriteCard[] {
   }
 }
 
-/** 滑卡右滑收藏的景點，存在瀏覽器 localStorage，最新收藏排最前面 */
+/** 滑卡左滑收藏的景點，存在瀏覽器 localStorage，最新收藏排最前面 */
 export function useFavorites() {
   const [favorites, setFavorites] = useState<FavoriteCard[]>(() => readFavorites());
 

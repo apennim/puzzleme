@@ -230,7 +230,7 @@ function MapCanvas({ matchedPins, onAddPin }: MapCanvasProps) {
     <section className="card">
       <div className="card-header">
         <h2>Map Canvas</h2>
-        <p>滑卡右滑後，系統會即時注入 Pin 點到地圖。</p>
+        <p>滑卡左滑收藏後，系統會即時注入 Pin 點到地圖。</p>
       </div>
       <div className="card-body">
         <div ref={mapRef} className="map-canvas" />

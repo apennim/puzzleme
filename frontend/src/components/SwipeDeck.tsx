@@ -73,6 +73,15 @@ function buildNearbyDeck(curated: SwipeCardData[], fetched: SwipeCardData[]): Sw
   return [...picks, ...rest];
 }
 
+/** 滑卡動作：收藏（加入收藏與地圖）或略過 */
+type SwipeAction = 'save' | 'skip';
+
+/**
+ * 收藏的滑動方向：-1 = 往左滑收藏、往右滑略過。
+ * 配合卡片下方按鈕位置（♥ 在左、✕ 在右），讓手勢和按鈕方向一致。
+ */
+const SAVE_DIRECTION = -1;
+
 interface SwipeDeckProps {
   onMatch: (card: SwipeCardData) => void;
 }
@@ -169,9 +178,9 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
   const bgPhoto = useCardPhoto(nextCard);
 
   // 真正把卡片處理掉（不含動畫）
-  const commitSwipe = (card: SwipeCardData, direction: 'left' | 'right') => {
+  const commitSwipe = (card: SwipeCardData, action: SwipeAction) => {
     swipedRef.current.add(card.id);
-    if (direction === 'right') {
+    if (action === 'save') {
       onMatch(card);
       setLastAction(card.isSP ? `✨ 稀有 SP！${card.title} 已加入行程！` : `✅ Match: ${card.title}`);
     } else {
@@ -183,7 +192,7 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
   // 播放離場動畫，並在固定時間後換卡 + 復位。
   // 不 await 動畫 Promise：即使動畫驅動被瀏覽器背景節流，換卡邏輯仍會如期完成。
   const SWIPE_MS = 270;
-  const flyOut = (direction: 'left' | 'right') => {
+  const flyOut = (action: SwipeAction) => {
     if (busyRef.current) return;
     const card = deck[0];
     if (!card) return;
@@ -191,7 +200,8 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
     busyRef.current = true;
     setBusy(true);
 
-    const dir = direction === 'right' ? 1 : -1;
+    // 收藏往左飛、略過往右飛（與 ♥ 在左、✕ 在右的按鈕位置一致）
+    const dir = action === 'save' ? SAVE_DIRECTION : -SAVE_DIRECTION;
     void controls.start({
       x: dir * 460,
       rotate: dir * 18,
@@ -200,7 +210,7 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
     });
 
     swipeTimer.current = window.setTimeout(() => {
-      commitSwipe(card, direction);
+      commitSwipe(card, action);
       // 先停掉可能還在跑的離場動畫，再強制歸位，避免動畫殘值把卡片留在畫面外
       controls.stop();
       controls.set({ x: 0, rotate: 0, opacity: 1 });
@@ -258,11 +268,13 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
               dragElastic={0.6}
               onDragEnd={(_, info) => {
                 const threshold = 120;
-                const velocity = info.velocity.x;
-                if (info.offset.x > threshold || velocity > 500) {
-                  void flyOut('right');
-                } else if (info.offset.x < -threshold || velocity < -500) {
-                  void flyOut('left');
+                // 把拖曳量換算成「往收藏方向」為正，方向設定只看 SAVE_DIRECTION 一處
+                const towardSave = info.offset.x * SAVE_DIRECTION;
+                const velocity = info.velocity.x * SAVE_DIRECTION;
+                if (towardSave > threshold || velocity > 500) {
+                  void flyOut('save');
+                } else if (towardSave < -threshold || velocity < -500) {
+                  void flyOut('skip');
                 }
               }}
               initial={{ x: 0, rotate: 0, opacity: 1 }}
@@ -314,7 +326,7 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
                     className="btn-like"
                     onClick={(e) => {
                       e.stopPropagation();
-                      void flyOut('right');
+                      void flyOut('save');
                     }}
                     disabled={busy}
                     aria-label="喜歡"
@@ -326,7 +338,7 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
                     className="btn-dislike"
                     onClick={(e) => {
                       e.stopPropagation();
-                      void flyOut('left');
+                      void flyOut('skip');
                     }}
                     disabled={busy}
                     aria-label="不喜歡"

@@ -177,6 +177,25 @@ npm --prefix frontend run dev
 
 你要做的：**再重新執行一次** [docs/supabase-schema.sql](supabase-schema.sql)（trips 加 4 個設定欄位、新增 `trip_stops` 表、更新權限與 trigger）。舊的行程會套用預設值：僅限好友、4 人、3 個景點、不開放成員新增景點。
 
+## 13. 忘記密碼（Gmail 帳號用重設密碼信）
+
+登入頁的「忘記密碼？」會呼叫 Supabase 的 `resetPasswordForEmail` 寄出重設連結，使用者點連結回到網站後，會先看到「設定新密碼」畫面。程式在 `frontend/src/hooks/usePasswordRecovery.ts`。
+
+**電話號碼註冊的帳號不能用**：電話帳號背後是收不到信的內部信箱（`phone-…@phone.puzzleme.local`），畫面會請使用者寫信聯絡。
+
+上線前要在 Supabase Dashboard 做兩件事：
+
+1. **設定自己的寄信伺服器（SMTP）**：Supabase 內建的寄信服務只會寄給「專案組織成員」的信箱，而且每小時只能寄 2 封，一般使用者會收不到信（錯誤碼 `email_address_not_authorized`）。
+   - 位置：Authentication → Emails → SMTP Settings → 開啟 Custom SMTP
+   - 用 Gmail 寄的話：Host `smtp.gmail.com`、Port `465`、Username 填寄件 Gmail、Password 填 Google 帳戶的「應用程式密碼」（需先開兩步驟驗證），Sender email 填同一個 Gmail
+   - 密碼只填在 Supabase Dashboard，**不要**寫進專案檔案
+   - 設好之後也可以到 Authentication → Emails → Templates →「Reset Password」把信件內容改成中文
+2. **允許重設連結回到網站**：Authentication → URL Configuration
+   - Site URL：`https://puzzleme-swart.vercel.app`
+   - Redirect URLs 加入 `https://puzzleme-swart.vercel.app/` 與 `http://localhost:5173/`（本機測試用）
+
+參考：<https://supabase.com/docs/guides/auth/auth-smtp>、<https://supabase.com/docs/guides/auth/passwords>
+
 ## 已知限制
 
 - `trip_posts` 的新增權限對所有人開放（demo 階段的合理取捨），任何拿到 anon key 的人理論上都能塞資料進去。`profile_leads` 因為改走伺服器端 API，前端不再直接握有寫入權限，相對安全一些，但 `/api/account` 本身仍是公開端點，沒有做防灌水驗證。若之後要防灌水，可以加簡單的 rate limit 或驗證碼。

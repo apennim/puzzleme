@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import SettingsIcon from './SettingsIcon';
+import ForgotPassword from './ForgotPassword';
 import type { LoginInput } from '../hooks/useProfile';
 
 interface LoginProps {
@@ -11,6 +12,7 @@ function Login({ onContinue }: LoginProps) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
 
   const handleContinue = async () => {
     if (!nickname.trim() || !identifier.trim() || !password) {
@@ -33,6 +35,10 @@ function Login({ onContinue }: LoginProps) {
       setSubmitting(false);
     }
   };
+
+  if (showForgot) {
+    return <ForgotPassword initialContact={identifier} onBack={() => setShowForgot(false)} />;
+  }
 
   return (
     <div className="login-screen">
@@ -72,6 +78,10 @@ function Login({ onContinue }: LoginProps) {
 
       <button type="button" className="login-submit" onClick={handleContinue} disabled={submitting}>
         {submitting ? '登入中…' : '登入'}
+      </button>
+
+      <button type="button" className="login-link" onClick={() => setShowForgot(true)}>
+        忘記密碼？
       </button>
 
       <p className="login-privacy">

@@ -14,6 +14,8 @@ import ProfilePage from './components/ProfilePage';
 import FavoritesBox from './components/FavoritesBox';
 import FavoriteDetail from './components/FavoriteDetail';
 import Login from './components/Login';
+import ResetPassword from './components/ResetPassword';
+import { usePasswordRecovery } from './hooks/usePasswordRecovery';
 import PostDetail from './components/PostDetail';
 import MonthlyPuzzle from './components/MonthlyPuzzle';
 import ProfileSetup from './components/ProfileSetup';
@@ -32,10 +34,16 @@ function App() {
   const compactBars = useCompactWhenIdle();
   const { favorites, addFavorite } = useFavorites();
   const { userId, hasIdentity, location: profileLocation, loading: profileLoading, signIn } = useProfile();
+  const { mode: recoveryMode } = usePasswordRecovery();
 
   // 還在確認有沒有既有登入狀態（讀取 Supabase session）時先不渲染畫面，避免閃一下登入畫面
   if (profileLoading) {
     return null;
+  }
+
+  // 從重設密碼信的連結進來：先設定新密碼（或告知連結失效），再進 App
+  if (recoveryMode !== 'none') {
+    return <ResetPassword />;
   }
 
   if (!hasIdentity) {

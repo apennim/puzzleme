@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import SettingsIcon from './SettingsIcon';
 import { useProfile } from '../hooks/useProfile';
+import DeleteAccountModal from './DeleteAccountModal';
 
 function clearUploadedImages() {
   const keys = Object.keys(localStorage).filter((k) => k.startsWith('pintu-image:'));
@@ -10,6 +11,7 @@ function clearUploadedImages() {
 
 function SettingsPanel() {
   const [open, setOpen] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
   const { signOut } = useProfile();
 
   return (
@@ -59,8 +61,20 @@ function SettingsPanel() {
           >
             隱私權說明
           </a>
+          <button
+            type="button"
+            className="settings-panel-item settings-panel-danger"
+            onClick={() => {
+              setOpen(false);
+              setShowDelete(true);
+            }}
+          >
+            刪除帳號
+          </button>
         </div>
       )}
+
+      {showDelete && <DeleteAccountModal onClose={() => setShowDelete(false)} />}
     </div>
   );
 }

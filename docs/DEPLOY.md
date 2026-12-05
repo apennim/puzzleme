@@ -199,6 +199,19 @@ npm --prefix frontend run dev
 
 參考：<https://supabase.com/docs/guides/auth/auth-smtp>、<https://supabase.com/docs/guides/auth/passwords>
 
+## 14. 刪除帳號（設定 → 刪除帳號）
+
+使用者在設定選單按「刪除帳號」，輸入「刪除帳號」確認後，前端呼叫 Vercel Function `api/delete-account.ts`。這支程式用 `SUPABASE_SECRET_KEY`（跟 `api/account.ts` 同一把，已經設定過，不用另外加）依序刪除：
+
+1. 自己發的貼文（`trip_posts` 的作者欄位是 `on delete set null`，不先刪會變成匿名貼文留在首頁）
+2. Storage `trip-media` 裡的貼文照片／影片，以及 `profiles/<uid>/` 底下的頭像與照片
+3. `profile_leads` 留資紀錄（沒有 user_id，用聯絡方式換算出的登入 email 比對）
+4. Supabase Auth 帳號：`profiles`、`friendships`、`trips`（連同成員與景點）、`trip_members`、`trip_stops`、`favorites` 都是 `on delete cascade`，資料庫會一起刪掉
+
+帳號 id 只從登入 token 取得，不接受前端傳 id，所以不能刪別人的帳號。不需要另外跑 SQL。
+
+限制：帳號密碼登入上線前發的舊貼文（`author_id` 是空值）對應不到帳號，刪除帳號時不會被刪，需要時請在 Supabase Table Editor 手動刪除。
+
 ## 已知限制
 
 - `trip_posts` 的新增權限對所有人開放（demo 階段的合理取捨），任何拿到 anon key 的人理論上都能塞資料進去。`profile_leads` 因為改走伺服器端 API，前端不再直接握有寫入權限，相對安全一些，但 `/api/account` 本身仍是公開端點，沒有做防灌水驗證。若之後要防灌水，可以加簡單的 rate limit 或驗證碼。

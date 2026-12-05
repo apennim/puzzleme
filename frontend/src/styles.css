@@ -3168,3 +3168,87 @@ a.settings-panel-item {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* 設定選單：刪除帳號（危險操作用紅字） */
+.settings-panel-item.settings-panel-danger {
+  margin-top: 8px;
+  color: #b3261e;
+}
+
+/* 刪除帳號視窗 */
+.delete-account-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+}
+
+.delete-account-modal .modal-header {
+  margin-bottom: 0;
+}
+
+.delete-account-text {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: #424242;
+}
+
+.delete-account-text strong {
+  color: #b3261e;
+}
+
+.delete-account-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.88rem;
+  line-height: 1.8;
+  color: #424242;
+}
+
+.delete-account-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #424242;
+}
+
+.delete-account-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #e0e0e0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 16px;
+  font-family: inherit;
+  background: #fafafa;
+}
+
+.delete-account-modal .login-message {
+  max-width: none;
+}
+
+.delete-account-danger,
+.delete-account-secondary {
+  width: 100%;
+  border: none;
+  border-radius: 999px;
+  padding: 14px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.delete-account-danger {
+  background: #b3261e;
+  color: #fff;
+}
+
+.delete-account-danger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.delete-account-secondary {
+  background: #f0f0f0;
+  color: #424242;
+}

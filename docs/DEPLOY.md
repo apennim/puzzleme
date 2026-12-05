@@ -192,7 +192,10 @@ npm --prefix frontend run dev
    - 設好之後也可以到 Authentication → Emails → Templates →「Reset Password」把信件內容改成中文
 2. **允許重設連結回到網站**：Authentication → URL Configuration
    - Site URL：`https://puzzleme-swart.vercel.app`
-   - Redirect URLs 加入 `https://puzzleme-swart.vercel.app/` 與 `http://localhost:5173/`（本機測試用）
+   - Redirect URLs 加入 `https://puzzleme-swart.vercel.app/**` 與 `http://localhost:5173/**`（本機測試用）；結尾的 `/**` 讓有沒有斜線、任何路徑都比對得到
+   - 改完要按頁面下方的 Save
+   - 常見錯誤：點信裡的連結跑到 `localhost:3000`（打不開）＝ Site URL 還是預設值，或 Redirect URLs 沒比對到，Supabase 退回 Site URL
+   - 信件範本裡的連結要用 `{{ .ConfirmationURL }}`，不要改成 `{{ .SiteURL }}`
 
 參考：<https://supabase.com/docs/guides/auth/auth-smtp>、<https://supabase.com/docs/guides/auth/passwords>
 

@@ -3252,3 +3252,111 @@ a.settings-panel-item {
   background: #f0f0f0;
   color: #424242;
 }
+
+/* 行程景點地圖（TripRouteMap） */
+.trip-invite-map {
+  position: relative;
+  margin: 16px 22px 0;
+}
+
+.trip-route {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trip-route-map {
+  height: 220px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #e8e2df;
+  /* 地圖在照片背景之上，Leaflet 內部的 z-index 很高，這裡隔離開來不蓋到彈出視窗 */
+  isolation: isolate;
+  z-index: 0;
+}
+
+.trip-route-map .leaflet-control-attribution {
+  font-size: 10px;
+}
+
+.trip-route-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fbe9e4;
+  color: #8a3a26;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.trip-route-note {
+  margin: 0;
+  color: #8a7a74;
+  font-size: 11px;
+}
+
+.trip-route-marker span {
+  background: #315a66;
+}
+
+/* 景點清單裡兩站之間的步行時間 */
+.trip-invite-stops li.trip-leg {
+  margin-left: 11px;
+  padding: 2px 0 2px 21px;
+  border-left: 2px dotted #94acb6;
+  color: #4d6b75;
+  font-size: 12px;
+}
+
+.trip-invite-stops li.trip-leg.is-far {
+  border-left: 2px solid #d9534f;
+  color: #b3261e;
+  font-weight: 700;
+}
+
+.trip-invite-stops li.trip-leg.is-muted {
+  color: #8a7a74;
+}
+
+/* 新增景點時的步行時間預估 */
+.trip-stop-option small.trip-stop-walk {
+  color: #4d6b75;
+}
+
+.trip-stop-option small.trip-stop-walk.is-far {
+  color: #b3261e;
+  font-weight: 700;
+}
+
+/* 手機：景點清單是一列精簡標籤，步行時間也縮成小標籤 */
+@media (max-width: 720px) {
+  .trip-invite-stops li.trip-leg {
+    margin-left: 0;
+    padding: 4px 10px;
+    border-left: none;
+    background: transparent;
+    font-size: 11px;
+  }
+
+  .trip-invite-stops li.trip-leg.is-far {
+    border-left: none;
+    background: #fbe9e4;
+  }
+
+  .trip-leg-detail {
+    display: none;
+  }
+
+  .trip-route-map {
+    height: 180px;
+  }
+}
+
+@media (max-width: 360px) {
+  .trip-invite-map {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+}

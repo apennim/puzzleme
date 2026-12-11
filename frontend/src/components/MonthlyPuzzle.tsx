@@ -117,8 +117,13 @@ function RouteMap({ places }: { places: RecapPlace[] }) {
 
   useEffect(() => {
     if (!ref.current || located.length === 0) return;
-    const map = L.map(ref.current, { zoomControl: false, attributionControl: false, scrollWheelZoom: false });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    const map = L.map(ref.current, { zoomControl: false, scrollWheelZoom: false });
+    // OpenStreetMap 圖磚的使用規範要求標示來源
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+    }).addTo(map);
+    map.attributionControl.setPrefix(false);
     const points = located.map((p) => L.latLng(p.lat!, p.lng!));
     L.polyline(points, { color: '#315a66', weight: 4, opacity: 0.85, dashArray: '8 6' }).addTo(map);
     located.forEach((p) => {

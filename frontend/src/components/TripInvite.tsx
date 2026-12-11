@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 // @ts-ignore
 import * as turf from '@turf/turf';
 import { useFavorites, type FavoriteCard } from '../hooks/useFavorites';
 import { useProfile } from '../hooks/useProfile';
 import { canAddStop, seatsTaken, stopCount, type Trip, type TripPerson } from '../hooks/useTrips';
+import TripRouteMap, { useWalkingRoute, type MapStop } from './TripRouteMap';
+import { estimateWalkSeconds, formatWalkTime, isTooFar, MAX_WALK_MINUTES, type WalkLeg } from '../lib/walkingRoute';
 
 interface TripInviteProps {
   trip: Trip;
@@ -27,7 +29,12 @@ function StopPicker({
   const { favorites } = useFavorites();
   const [saving, setSaving] = useState(false);
   const inTrip = new Set([trip.placeTitle, ...trip.stops.map((s) => s.title)]);
-  const options = favorites.filter((f) => !inTrip.has(f.title));
+  // 新的景點會接在最後一站後面：用直線距離先估算步行時間，近的排前面，太遠的先提醒
+  const last = tripStopsInOrder(trip).filter(hasCoords).slice(-1)[0];
+  const options = favorites
+    .filter((f) => !inTrip.has(f.title))
+    .map((f) => ({ place: f, seconds: last ? estimateWalkSeconds(last, f) : null }))
+    .sort((a, b) => (a.seconds ?? Infinity) - (b.seconds ?? Infinity));
 
   const pick = async (place: FavoriteCard) => {
     setSaving(true);
@@ -51,12 +58,18 @@ function StopPicker({
           <p className="friend-trip-empty">收藏裡沒有其他景點了，先到「滑卡」左滑收藏幾個吧！</p>
         ) : (
           <div className="trip-stop-picker">
-            {options.map((place) => (
+            {options.map(({ place, seconds }) => (
               <button type="button" key={place.id} className="trip-stop-option" onClick={() => pick(place)} disabled={saving}>
                 {place.image ? <img src={place.image} alt="" /> : <span className="trip-stop-thumb" />}
                 <span>
                   <strong>{place.title}</strong>
                   {place.address && <small>{place.address}</small>}
+                  {seconds != null && last && (
+                    <small className={isTooFar(seconds) ? 'trip-stop-walk is-far' : 'trip-stop-walk'}>
+                      {isTooFar(seconds) ? '⚠️ ' : '🚶 '}從「{last.title}」{formatWalkTime(seconds)}
+                      {isTooFar(seconds) && `，超過 ${MAX_WALK_MINUTES} 分鐘`}
+                    </small>
+                  )}
                 </span>
               </button>
             ))}
@@ -64,6 +77,37 @@ function StopPicker({
         )}
       </div>
     </div>
+  );
+}
+
+/** 行程所有景點依順序排好：第 1 站是 trips 上的景點，之後是 trip_stops */
+function tripStopsInOrder(trip: Trip) {
+  return [
+    { order: 1, title: trip.placeTitle, lat: trip.placeLat, lng: trip.placeLng },
+    ...trip.stops.map((s, i) => ({ order: i + 2, title: s.title, lat: s.lat, lng: s.lng })),
+  ];
+}
+
+function hasCoords<T extends { lat: number | null; lng: number | null }>(s: T): s is T & { lat: number; lng: number } {
+  return s.lat != null && s.lng != null;
+}
+
+/** 景點清單裡兩站之間的那一行：步行時間，超過 30 分鐘用紅色提醒 */
+function LegRow({ leg, loading, missing }: { leg?: WalkLeg; loading: boolean; missing: boolean }) {
+  if (missing) return <li className="trip-leg is-muted">這兩站有景點沒有座標，無法計算步行時間</li>;
+  if (!leg) return loading ? <li className="trip-leg is-muted">🚶 計算步行時間中…</li> : null;
+  const far = isTooFar(leg.seconds);
+  const km = leg.meters >= 1000 ? `${(leg.meters / 1000).toFixed(1)} 公里` : `${Math.round(leg.meters / 10) * 10} 公尺`;
+  return (
+    <li className={far ? 'trip-leg is-far' : 'trip-leg'}>
+      {far ? '⚠️' : '🚶'} {formatWalkTime(leg.seconds)}
+      <span className="trip-leg-detail">（{km}）</span>
+      {far && (
+        <>
+          ・超過 {MAX_WALK_MINUTES} 分鐘<span className="trip-leg-detail">，路程有點遠</span>
+        </>
+      )}
+    </li>
   );
 }
 
@@ -119,6 +163,12 @@ function TripInvite({ trip, onClose, onRespond, onAddStop }: TripInviteProps) {
   const [picking, setPicking] = useState(false);
   const { userId } = useProfile();
   const distanceKm = useDistanceKm(trip.placeLat, trip.placeLng);
+  const allStops = useMemo(() => tripStopsInOrder(trip), [trip]);
+  const mapStops: MapStop[] = useMemo(() => allStops.filter(hasCoords), [allStops]);
+  const { route, loading: routeLoading } = useWalkingRoute(mapStops);
+  /** 第 N 站出發的那一段路（key = 起點站的 order） */
+  const legFrom = new Map<number, WalkLeg>();
+  route?.legs.forEach((leg) => legFrom.set(mapStops[leg.from].order, leg));
 
   const joinedPeople: TripPerson[] = [trip.organizer, ...trip.members.filter((m) => m.status === 'joined')];
   // 頭像框數量 = 實際參與的人數：發起人＋已加入＋其他還沒回覆的（半透明）。
@@ -218,13 +268,20 @@ function TripInvite({ trip, onClose, onRespond, onAddStop }: TripInviteProps) {
               </span>
             </li>
             {trip.stops.map((stop, i) => (
-              <li key={stop.id}>
-                <span className="trip-stop-index">{i + 2}</span>
-                <span className="trip-stop-text">
-                  <strong>{stop.title}</strong>
-                  <small>由 {stop.addedBy.nickname} 新增</small>
-                </span>
-              </li>
+              <Fragment key={stop.id}>
+                <LegRow
+                  leg={legFrom.get(i + 1)}
+                  loading={routeLoading}
+                  missing={!hasCoords(allStops[i]) || !hasCoords(allStops[i + 1])}
+                />
+                <li>
+                  <span className="trip-stop-index">{i + 2}</span>
+                  <span className="trip-stop-text">
+                    <strong>{stop.title}</strong>
+                    <small>由 {stop.addedBy.nickname} 新增</small>
+                  </span>
+                </li>
+              </Fragment>
             ))}
           </ol>
           {canAddStop(trip) && (
@@ -266,6 +323,13 @@ function TripInvite({ trip, onClose, onRespond, onAddStop }: TripInviteProps) {
           </>
         )}
       </div>
+
+      {/* 地圖放在按鈕下面：手機上 Join! 仍在第一個畫面內，往下滑才看到地圖 */}
+      {mapStops.length > 0 && (
+        <div className="trip-invite-map">
+          <TripRouteMap stops={mapStops} route={route} />
+        </div>
+      )}
 
       {picking && <StopPicker trip={trip} onPick={onAddStop} onClose={() => setPicking(false)} />}
     </section>

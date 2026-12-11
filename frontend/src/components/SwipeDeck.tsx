@@ -1,9 +1,11 @@
 import { motion, useAnimationControls } from 'framer-motion';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import cardDataRaw from '../assets/cardData.json';
 import { useCardPhoto } from '../hooks/useCardPhoto';
 import { useUserLocation } from '../hooks/useUserLocation';
 import { fetchNearbyPlaces, formatDistance, type NearbyResult } from '../lib/nearbyPlaces';
+import type { PlaceSearchResult } from '../lib/placeSearch';
+import AreaSearch from './AreaSearch';
 // @ts-ignore
 import * as turf from '@turf/turf';
 
@@ -109,6 +111,16 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
   const [nearbyCount, setNearbyCount] = useState(0);
   const [sources, setSources] = useState<NearbyResult['sources']>([]);
 
+  // 搜尋地區：選了地區就改用那裡的座標推薦，不再跟著使用者移動；清除後回到即時定位
+  const [area, setArea] = useState<PlaceSearchResult | null>(null);
+  const center = useMemo(() => (area ? { lat: area.lat, lng: area.lng } : location), [area, location]);
+  /** 剛換地區：牌堆整批換掉（包含正在看的那張），不保留上一個地區的卡 */
+  const replaceAllRef = useRef(false);
+  const changeArea = (next: PlaceSearchResult | null) => {
+    replaceAllRef.current = true;
+    setArea(next);
+  };
+
   // 初始化卡片資料：還沒拿到定位前，先顯示精選卡片（隨機順序），不讓畫面空著等
   useEffect(() => {
     const shuffled = loadCuratedCards().sort(() => Math.random() - 0.5);
@@ -118,7 +130,16 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
 
   // 拿到（或移動後更新）位置時，抓附近景點與店家，換掉牌堆中「還沒滑到」的卡片
   useEffect(() => {
-    if (!location) return;
+    if (!center) {
+      // 清除搜尋地區、但沒有定位權限：回到精選卡片
+      if (replaceAllRef.current) {
+        replaceAllRef.current = false;
+        setDeck(loadCuratedCards().filter((c) => !swipedRef.current.has(c.id)));
+        setNearbyState('idle');
+        setLastAction('已回到精選景點');
+      }
+      return;
+    }
     const controller = new AbortController();
     setNearbyState('loading');
 
@@ -127,7 +148,7 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
         const curatedNearby = loadCuratedCards()
           .map((c) => ({
             ...c,
-            distance: turf.distance(turf.point([location.lng, location.lat]), turf.point([c.lng, c.lat]), {
+            distance: turf.distance(turf.point([center.lng, center.lat]), turf.point([c.lng, c.lat]), {
               units: 'meters',
             }) as number,
           }))
@@ -153,20 +174,23 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
         // 例外：滑卡動畫進行中一定要保留 top，因為 commitSwipe 稍後會用 slice(1) 把它移掉。
         setDeck((prev) => {
           const top = prev[0];
-          if (!top || (top.distance == null && !busyRef.current)) return merged;
+          if (!top || ((top.distance == null || replaceAllRef.current) && !busyRef.current)) return merged;
           return [top, ...merged.filter((c) => c.id !== top.id)];
         });
-        setLastAction('📍 已換成你附近的景點與店家');
+        if (final) replaceAllRef.current = false;
+        setLastAction(area ? `🔍 已換成「${area.name}」附近的景點與店家` : '📍 已換成你附近的景點與店家');
     };
 
-    fetchNearbyPlaces(location.lat, location.lng, controller.signal, (partial) => apply(partial, false))
+    fetchNearbyPlaces(center.lat, center.lng, controller.signal, (partial) => apply(partial, false))
       .then((result) => apply(result, true))
       .catch(() => {
         if (!controller.signal.aborted) setNearbyState('failed');
       });
 
     return () => controller.abort();
-  }, [location]);
+    // area 只用來顯示文字，座標已經包含在 center 裡
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [center]);
 
   const topCard = deck[0];
   const nextCard = deck[1];
@@ -222,7 +246,9 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
   return (
     <section className="card">
       <div className="card-body swipe-board">
+        <AreaSearch area={area} onSelect={changeArea} onClear={() => changeArea(null)} />
         <LocationBar
+          areaName={area?.name ?? null}
           locStatus={locStatus}
           nearbyState={nearbyState}
           nearbyCount={nearbyCount}
@@ -307,7 +333,9 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
                     {topCard.address}
                     {topCard.address && topCard.distance != null && ' · '}
                     {topCard.distance != null && (
-                      <span className="card-distance">距離你 {formatDistance(topCard.distance)}</span>
+                      <span className="card-distance">
+                        {area ? '距離搜尋地點' : '距離你'} {formatDistance(topCard.distance)}
+                      </span>
                     )}
                   </p>
                 )}
@@ -356,6 +384,8 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
 }
 
 interface LocationBarProps {
+  /** 有值 = 正在看搜尋的地區，不是使用者目前位置 */
+  areaName: string | null;
   locStatus: ReturnType<typeof useUserLocation>['status'];
   nearbyState: 'idle' | 'loading' | 'ready' | 'empty' | 'failed';
   nearbyCount: number;
@@ -364,10 +394,23 @@ interface LocationBarProps {
 }
 
 /** 牌堆上方的定位狀態列：告訴使用者現在看到的是「附近推薦」還是「精選景點」 */
-function LocationBar({ locStatus, nearbyState, nearbyCount, sources, onRelocate }: LocationBarProps) {
+function LocationBar({ areaName, locStatus, nearbyState, nearbyCount, sources, onRelocate }: LocationBarProps) {
   let text: string;
   let showRetry = false;
-  if (locStatus === 'unsupported') {
+  if (areaName) {
+    // 搜尋地區模式：跟定位權限無關；「回到我的位置」按鈕在搜尋欄下方
+    if (nearbyState === 'ready') {
+      text = sources.includes('osm')
+        ? `「${areaName}」附近推薦 ${nearbyCount} 個地點`
+        : `目前只載入到「${areaName}」附近的景點，店家資料暫時抓不到`;
+    } else if (nearbyState === 'empty') {
+      text = `「${areaName}」附近沒有找到推薦地點，換個地區試試`;
+    } else if (nearbyState === 'failed') {
+      text = '推薦暫時無法載入，請稍後再試';
+    } else {
+      text = `正在搜尋「${areaName}」附近的咖啡廳、餐廳與店家…`;
+    }
+  } else if (locStatus === 'unsupported') {
     text = '此瀏覽器不支援定位，顯示精選景點';
   } else if (locStatus === 'denied') {
     text = '未開啟定位權限，顯示精選景點';

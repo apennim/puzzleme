@@ -96,6 +96,8 @@ npm --prefix frontend run dev
 
 安全設計：`/api/place-photo` 只接受**已登入使用者**（帶 Supabase access token）的請求；回應不快取（Google 條款禁止快取照片名稱）。程式碼在 [`frontend/api/place-photo.ts`](../frontend/api/place-photo.ts)、[`frontend/src/lib/googlePlacePhoto.ts`](../frontend/src/lib/googlePlacePhoto.ts)、[`frontend/src/hooks/useCardPhoto.ts`](../frontend/src/hooks/useCardPhoto.ts)。
 
+**同一把 `GOOGLE_PLACES_KEY` 也用在滑卡頁的「搜尋地區」**（`api/place-search.ts`，Text Search 查地名→座標）。不需要另外設定；沒設定金鑰時搜尋欄會顯示「搜尋地區功能尚未設定完成」。照片與搜尋共用 Text Search Pro 每月 5,000 次免費額度。
+
 ## 6. 好友系統的地基：Supabase Auth 匿名登入（必做，好友功能的前提）
 
 原本的登入只是把暱稱存在瀏覽器 `localStorage`，換裝置就是另一個人、任何人都能打一樣的暱稱冒充，沒辦法在這之上蓋好友、聊天這種需要「穩定指認出同一個人」的功能。現在改成呼叫 Supabase Auth 的**匿名登入**（`signInAnonymously`）：畫面上使用者體感完全不變（一樣只要打暱稱），但背後會拿到一個真正的帳號 `auth.uid()`，之後加好友、貼文按讚都能直接用它做權限判斷。

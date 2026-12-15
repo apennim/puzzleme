@@ -4,7 +4,8 @@ import { createClient } from '@supabase/supabase-js';
 /**
  * 店家卡片的 Google 地圖照片。
  *
- * GET /api/place-photo?name=店名&lat=25.05&lng=121.51
+ * GET /api/place-photo?name=店名&lat=25.05&lng=121.51（OpenStreetMap 店家：先搜尋店名找照片）
+ * GET /api/place-photo?photo=places/…/photos/…（Google 附近搜尋的店家：已知照片名稱，直接換網址）
  * Header: Authorization: Bearer <Supabase access token>（只有登入的使用者能用，避免金鑰被拿去刷額度）
  *
  * 流程（Google Places API (New)）：
@@ -72,7 +73,46 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
+  // 已經知道照片名稱（Google 附近搜尋回傳的 places/…/photos/…）：直接換成圖片網址
+  const photoName = String(req.query.photo ?? '');
+  if (photoName) {
+    await photoByNameAndRespond(photoName, res, placesKey);
+    return;
+  }
+
   await searchAndRespond(req, res, placesKey);
+}
+
+/** 照片名稱的格式；只接受這個格式，避免被拿來代打其他 Google API 路徑 */
+const PHOTO_NAME_RE = /^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/;
+
+async function photoByNameAndRespond(photoName: string, res: VercelResponse, placesKey: string) {
+  if (!PHOTO_NAME_RE.test(photoName)) {
+    res.status(400).json({ error: '照片名稱格式不正確' });
+    return;
+  }
+  try {
+    const mediaUrl = new URL(`https://places.googleapis.com/v1/${photoName}/media`);
+    mediaUrl.searchParams.set('maxWidthPx', '960');
+    mediaUrl.searchParams.set('skipHttpRedirect', 'true');
+    mediaUrl.searchParams.set('key', placesKey);
+    const mediaRes = await fetch(mediaUrl);
+    if (!mediaRes.ok) {
+      console.error('Places Photo 失敗', mediaRes.status, await mediaRes.text());
+      res.status(mediaRes.status === 404 ? 404 : 502).json({ error: 'Google 照片讀取失敗' });
+      return;
+    }
+    const media = (await mediaRes.json()) as { photoUri?: string };
+    if (!media.photoUri) {
+      res.status(404).json({ error: '找不到這張照片' });
+      return;
+    }
+    // 作者標示由前端用附近搜尋回傳的資料顯示
+    res.status(200).json({ photoUri: media.photoUri, attributions: [] });
+  } catch (e) {
+    console.error('place-photo（照片名稱）例外', e);
+    res.status(500).json({ error: '伺服器錯誤' });
+  }
 }
 
 /** 回傳錯誤訊息；登入有效時回傳 null */

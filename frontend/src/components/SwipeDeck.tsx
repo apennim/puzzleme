@@ -22,8 +22,13 @@ export interface SwipeCardData {
   isSP?: boolean;
   /** 距離使用者目前位置（公尺），有定位時才有 */
   distance?: number;
-  /** 卡片資料來源：策展（cardData.json）／維基百科／OpenStreetMap */
-  source?: 'curated' | 'wikipedia' | 'osm';
+  /** 卡片資料來源：策展（cardData.json）／維基百科／OpenStreetMap／Google 地圖 */
+  source?: 'curated' | 'wikipedia' | 'osm' | 'google';
+  /** Google 地圖店家：照片名稱（顯示時才換成圖片網址）、作者標示、Google 地圖連結 */
+  googlePhotoName?: string;
+  googlePhotoAuthor?: string;
+  googlePhotoAuthorUri?: string;
+  mapsUri?: string;
 }
 
 /** 精選卡片離使用者在這個距離（公尺）內，就排在附近推薦最前面；太遠會把真正就在旁邊的店家擠到後面 */
@@ -383,6 +388,11 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
   );
 }
 
+/** 店家來源（Google 或 OpenStreetMap）有任一個成功 */
+function hasShops(sources: NearbyResult['sources']): boolean {
+  return sources.includes('google') || sources.includes('osm');
+}
+
 interface LocationBarProps {
   /** 有值 = 正在看搜尋的地區，不是使用者目前位置 */
   areaName: string | null;
@@ -400,7 +410,7 @@ function LocationBar({ areaName, locStatus, nearbyState, nearbyCount, sources, o
   if (areaName) {
     // 搜尋地區模式：跟定位權限無關；「回到我的位置」按鈕在搜尋欄下方
     if (nearbyState === 'ready') {
-      text = sources.includes('osm')
+      text = hasShops(sources)
         ? `「${areaName}」附近推薦 ${nearbyCount} 個地點`
         : `目前只載入到「${areaName}」附近的景點，店家資料暫時抓不到`;
     } else if (nearbyState === 'empty') {
@@ -423,7 +433,7 @@ function LocationBar({ areaName, locStatus, nearbyState, nearbyCount, sources, o
   } else if (nearbyState === 'loading') {
     text = '正在搜尋附近的咖啡廳、餐廳與店家…';
   } else if (nearbyState === 'ready') {
-    text = sources.includes('osm')
+    text = hasShops(sources)
       ? `依你目前位置推薦 ${nearbyCount} 個地點`
       : `目前只載入到附近景點，店家資料暫時抓不到（可按重新定位再試）`;
     showRetry = true;
@@ -437,6 +447,7 @@ function LocationBar({ areaName, locStatus, nearbyState, nearbyCount, sources, o
 
   const credits = [
     sources.includes('wikipedia') && '維基百科',
+    sources.includes('google') && 'Google 地圖',
     sources.includes('osm') && '© OpenStreetMap contributors',
   ].filter(Boolean);
 

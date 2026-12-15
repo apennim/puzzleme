@@ -1,12 +1,15 @@
 /**
  * 依使用者目前座標，抓附近的「景點」與「店家」，轉成滑卡用的 SwipeCardData。
  *
- * 資料來源（都免費、免 API key、瀏覽器可直接呼叫）：
+ * 資料來源：
  * 1. 中文維基百科 GeoSearch API —— 附近有條目的景點／古蹟，通常附 Wikimedia Commons 照片。
  *    https://www.mediawiki.org/wiki/API:Geosearch
- * 2. OpenStreetMap Overpass API —— 附近的咖啡廳、餐廳、甜點、書店、公園等店家。
+ * 2. 店家：優先用 Google 地圖附近搜尋（自己的 /api/nearby-shops，需登入），
+ *    店名、完整地址、類型、照片都有，約 1 秒內回應。
+ * 3. 店家備援：OpenStreetMap Overpass API（Google 沒設定、沒登入或失敗時）。
  *    https://wiki.openstreetmap.org/wiki/Overpass_API
  *    資料授權 ODbL，畫面上需標示「© OpenStreetMap contributors」。
+ *    實測板橋 40 家只有 15 家有地址，公開伺服器也常要 10 秒以上，所以只當備援。
  *
  * 任一來源失敗都不會讓整體失敗：拿得到多少就回傳多少，全部失敗則回傳空陣列，
  * 呼叫端會退回 cardData.json 的預設卡片。
@@ -15,6 +18,7 @@
 // @ts-ignore
 import * as turf from '@turf/turf';
 import type { SwipeCardData } from '../components/SwipeDeck';
+import { supabase } from './supabaseClient';
 
 /** 維基景點搜尋半徑（公尺，API 上限 10000） */
 const WIKI_RADIUS = 2000;
@@ -170,7 +174,106 @@ async function fetchWikipediaPlaces(lat: number, lng: number, signal: AbortSigna
     });
 }
 
-// ───────────── 來源 2：OpenStreetMap 附近店家 ─────────────
+// ───────────── 來源 2：Google 地圖附近店家（優先） ─────────────
+
+interface GoogleShop {
+  id: string;
+  group: 'cafe' | 'food' | 'sight';
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  primaryType: string;
+  typeLabel: string;
+  mapsUri: string;
+  photoName: string;
+  photoAuthor: string;
+  photoAuthorUri: string;
+}
+
+/** Google 的主要類型 → 卡片類別（決定標籤、替代圖，以及「前 3 張保證 2 家咖啡廳＋1 家餐廳」） */
+function googleCategory(shop: GoogleShop): Category {
+  const t = shop.primaryType;
+  if (shop.group === 'sight') {
+    if (t === 'museum') return CATEGORIES.museum;
+    if (t === 'art_gallery') return CATEGORIES.gallery;
+    if (t.includes('park')) return CATEGORIES.park;
+    if (t === 'observation_deck') return CATEGORIES.viewpoint;
+    if (/historic|temple|shrine|worship|church|monument/.test(t)) return CATEGORIES.historic;
+    return CATEGORIES.attraction;
+  }
+  if (t === 'cafe' || t.includes('coffee')) return CATEGORIES.cafe;
+  if (t === 'tea_house' || t.includes('tea')) return CATEGORIES.tea;
+  if (t === 'bakery') return CATEGORIES.bakery;
+  if (t === 'ice_cream_shop') return CATEGORIES.ice_cream;
+  if (t.includes('dessert') || t === 'cake_shop' || t === 'confectionery' || t === 'donut_shop') return CATEGORIES.confectionery;
+  if (t === 'fast_food_restaurant' || t === 'food_court') return CATEGORIES.fast_food;
+  if (t.includes('restaurant') || t.includes('bistro') || t.includes('diner') || t.includes('food') || t.includes('meal')) {
+    return CATEGORIES.restaurant;
+  }
+  return shop.group === 'cafe' ? CATEGORIES.cafe : CATEGORIES.restaurant;
+}
+
+/**
+ * 回傳 null 代表「這次不用 Google」（沒設定金鑰、沒登入、或服務失敗），呼叫端改用 OpenStreetMap。
+ */
+async function fetchGoogleShops(lat: number, lng: number, signal: AbortSignal): Promise<SwipeCardData[] | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    // 正式環境要登入；本機開發伺服器允許未登入測試（見 api/nearby-shops.ts）
+    if (!token && !import.meta.env.DEV) return null;
+    const res = await fetch(`/api/nearby-shops?${new URLSearchParams({ lat: String(lat), lng: String(lng) })}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal,
+    });
+    if (!res.ok) return null;
+    const { places } = (await res.json()) as { places?: GoogleShop[] };
+    if (!places || places.length === 0) return null;
+    return places.map((shop) => {
+      const cat = googleCategory(shop);
+      return {
+        id: shop.group === 'sight' ? `google-sight-${shop.id}` : `google-${shop.id}`,
+        title: shop.name,
+        description: shop.typeLabel
+          ? `${shop.typeLabel}・Google 地圖上的附近${shop.group === 'sight' ? '景點' : '店家'}`
+          : `附近的${cat.label}`,
+        lat: shop.lat,
+        lng: shop.lng,
+        image: placeholderImage(cat),
+        photoCredit: 'Google 地圖',
+        address: shop.address || undefined,
+        tags: [cat.label],
+        source: 'google' as const,
+        googlePhotoName: shop.photoName || undefined,
+        googlePhotoAuthor: shop.photoAuthor || undefined,
+        googlePhotoAuthorUri: shop.photoAuthorUri || undefined,
+        mapsUri: shop.mapsUri || undefined,
+      };
+    });
+  } catch (e) {
+    if (signal.aborted) throw e;
+    console.warn('Google 附近店家暫時無法使用，改用 OpenStreetMap', e);
+    return null;
+  }
+}
+
+/** 店家：先問 Google，拿不到才用 OpenStreetMap */
+async function fetchShops(
+  lat: number,
+  lng: number,
+  signal: AbortSignal,
+): Promise<{ cards: SwipeCardData[]; sights: SwipeCardData[]; source: 'google' | 'osm' }> {
+  const google = await fetchGoogleShops(lat, lng, signal);
+  if (google) {
+    // Google 也會回傳附近景點，跟維基的景點放在一起
+    const isSight = (c: SwipeCardData) => c.id.startsWith('google-sight-');
+    return { cards: google.filter((c) => !isSight(c)), sights: google.filter(isSight), source: 'google' };
+  }
+  return { cards: await fetchOsmPlaces(lat, lng, signal), sights: [], source: 'osm' };
+}
+
+// ───────────── 來源 3：OpenStreetMap 附近店家（備援） ─────────────
 
 interface OsmElement {
   type: 'node' | 'way' | 'relation';
@@ -277,7 +380,15 @@ out center tags 80;`;
 const CACHE_PREFIX = 'puzzleme:nearby:v2:';
 const CACHE_TTL_MS = 30 * 60 * 1000;
 
+/**
+ * Google 地圖的店家資料依條款不能長期存放，只放在記憶體（關掉分頁就消失）；
+ * 只有維基＋OpenStreetMap 的結果才存 sessionStorage。
+ */
+const memoryCache = new Map<string, { at: number; cards: SwipeCardData[] }>();
+
 function readCache(key: string): SwipeCardData[] | null {
+  const mem = memoryCache.get(key);
+  if (mem && Date.now() - mem.at < CACHE_TTL_MS) return mem.cards;
   try {
     const raw = sessionStorage.getItem(CACHE_PREFIX + key);
     if (!raw) return null;
@@ -289,6 +400,8 @@ function readCache(key: string): SwipeCardData[] | null {
 }
 
 function writeCache(key: string, cards: SwipeCardData[]) {
+  memoryCache.set(key, { at: Date.now(), cards });
+  if (cards.some((c) => c.source === 'google')) return;
   try {
     sessionStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ at: Date.now(), cards }));
   } catch {
@@ -299,7 +412,7 @@ function writeCache(key: string, cards: SwipeCardData[]) {
 export interface NearbyResult {
   cards: SwipeCardData[];
   /** 有哪些來源成功，用來在畫面上標示資料出處 */
-  sources: Array<'wikipedia' | 'osm'>;
+  sources: Array<'wikipedia' | 'osm' | 'google'>;
 }
 
 /**
@@ -328,25 +441,28 @@ export async function fetchNearbyPlaces(
       .sort((a, b) => a.distance - b.distance);
 
   const wikiPromise = fetchWikipediaPlaces(lat, lng, signal);
-  const osmPromise = fetchOsmPlaces(lat, lng, signal);
-  let osmDone = false;
-  osmPromise.then(
-    () => (osmDone = true),
-    () => (osmDone = true),
+  const shopsPromise = fetchShops(lat, lng, signal);
+  let shopsDone = false;
+  shopsPromise.then(
+    () => (shopsDone = true),
+    () => (shopsDone = true),
   );
   wikiPromise
     .then((cards) => {
-      if (!osmDone && !signal.aborted && cards.length > 0) {
+      if (!shopsDone && !signal.aborted && cards.length > 0) {
         onPartial?.({ cards: withDistance(cards), sources: ['wikipedia'] });
       }
     })
     .catch(() => {});
 
-  const [wiki, osm] = await Promise.allSettled([wikiPromise, osmPromise]);
+  const [wiki, shopsResult] = await Promise.allSettled([wikiPromise, shopsPromise]);
   if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
 
   const wikiCards = wiki.status === 'fulfilled' ? withDistance(wiki.value) : [];
-  const osmCards = osm.status === 'fulfilled' ? withDistance(osm.value) : [];
+  const osmCards = shopsResult.status === 'fulfilled' ? withDistance(shopsResult.value.cards) : [];
+  // 景點：維基＋Google 合在一起依距離排序，同名的只留較近的那一筆
+  const googleSights = shopsResult.status === 'fulfilled' ? shopsResult.value.sights : [];
+  const allSights = withDistance([...wikiCards, ...googleSights]);
 
   // 同名去重（維基與 OSM 常常同時有同一個景點，保留有照片的維基版本）
   const seen = new Set<string>();
@@ -356,9 +472,9 @@ export async function fetchNearbyPlaces(
     seen.add(key);
     return true;
   };
-  // OSM 先去重：同名時保留 OSM 版本（有類別、地址），維基的同名景點就不重複出現
+  // 店家先去重：同名時保留店家版本（有類別、地址），維基的同名景點就不重複出現
   const shops = osmCards.filter(dedupe);
-  const sights = wikiCards.filter(dedupe);
+  const sights = allSights.filter(dedupe);
 
   // 交錯：店家、店家、景點、店家、店家、景點……（以咖啡廳、餐廳、店家為主，穿插景點）
   const cards: SwipeCardData[] = [];
@@ -372,7 +488,7 @@ export async function fetchNearbyPlaces(
 
   const sources: NearbyResult['sources'] = [];
   if (wiki.status === 'fulfilled') sources.push('wikipedia');
-  if (osm.status === 'fulfilled') sources.push('osm');
+  if (shopsResult.status === 'fulfilled') sources.push(shopsResult.value.source);
 
   const limited = cards.slice(0, 40);
   // 兩個來源都成功才快取，避免把「Overpass 剛好滿載」的殘缺結果存 30 分鐘

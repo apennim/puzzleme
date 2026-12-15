@@ -48,3 +48,38 @@ export function fetchGooglePlacePhoto(id: string, name: string, lat: number, lng
   memo.set(id, p);
   return p;
 }
+
+const memoByName = new Map<string, Promise<string | null>>();
+
+/**
+ * Google 附近搜尋已經回傳照片名稱（places/…/photos/…）時，直接換成可顯示的圖片網址，
+ * 不用再為了找照片做一次 Text Search。
+ */
+export function fetchGooglePhotoByName(cardId: string, photoName: string): Promise<string | null> {
+  if (disabled) return Promise.resolve(null);
+  const cached = memoByName.get(cardId);
+  if (cached) return cached;
+
+  const p = (async () => {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token && !import.meta.env.DEV) return null;
+      const res = await fetch(`/api/place-photo?${new URLSearchParams({ photo: photoName })}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.status === 501) {
+        disabled = true;
+        return null;
+      }
+      if (!res.ok) return null;
+      return ((await res.json()) as GooglePlacePhoto).photoUri ?? null;
+    } catch {
+      memoByName.delete(cardId);
+      return null;
+    }
+  })();
+
+  memoByName.set(cardId, p);
+  return p;
+}

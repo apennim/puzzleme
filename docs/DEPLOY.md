@@ -96,6 +96,8 @@ npm --prefix frontend run dev
 
 安全設計：`/api/place-photo` 只接受**已登入使用者**（帶 Supabase access token）的請求；回應不快取（Google 條款禁止快取照片名稱）。程式碼在 [`frontend/api/place-photo.ts`](../frontend/api/place-photo.ts)、[`frontend/src/lib/googlePlacePhoto.ts`](../frontend/src/lib/googlePlacePhoto.ts)、[`frontend/src/hooks/useCardPhoto.ts`](../frontend/src/hooks/useCardPhoto.ts)。
 
+**同一把 `GOOGLE_PLACES_KEY` 也用在滑卡頁的「附近店家與景點」**（`api/nearby-shops.ts`，Nearby Search：每次換位置／換地區送 3 個請求＝咖啡甜點、餐廳、景點各最多 20 筆，含完整地址與照片名稱；照片再由 `api/place-photo.ts?photo=` 換成網址）。計費為 Nearby Search Pro，每月 5,000 次免費、與 Text Search 分開算；約等於每月 1,600 次換地區。沒設定金鑰、沒登入或 Google 失敗時，自動退回 OpenStreetMap。
+
 **同一把 `GOOGLE_PLACES_KEY` 也用在滑卡頁的「搜尋地區」**（`api/place-search.ts`，Text Search 查地名→座標）。不需要另外設定；沒設定金鑰時搜尋欄會顯示「搜尋地區功能尚未設定完成」。照片與搜尋共用 Text Search Pro 每月 5,000 次免費額度。
 
 ## 6. 好友系統的地基：Supabase Auth 匿名登入（必做，好友功能的前提）

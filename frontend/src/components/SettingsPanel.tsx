@@ -2,6 +2,7 @@ import { useState } from 'react';
 import SettingsIcon from './SettingsIcon';
 import { useProfile } from '../hooks/useProfile';
 import DeleteAccountModal from './DeleteAccountModal';
+import { replayOnboarding } from '../hooks/useOnboarding';
 
 function clearUploadedImages() {
   const keys = Object.keys(localStorage).filter((k) => k.startsWith('pintu-image:'));
@@ -29,6 +30,16 @@ function SettingsPanel() {
       {open && (
         <div className="settings-panel">
           <p className="settings-panel-title">設定</p>
+          <button
+            type="button"
+            className="settings-panel-item"
+            onClick={() => {
+              setOpen(false);
+              replayOnboarding();
+            }}
+          >
+            重新看導覽
+          </button>
           <button
             type="button"
             className="settings-panel-item"

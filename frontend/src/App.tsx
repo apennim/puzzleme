@@ -19,6 +19,8 @@ import { usePasswordRecovery } from './hooks/usePasswordRecovery';
 import PostDetail from './components/PostDetail';
 import MonthlyPuzzle from './components/MonthlyPuzzle';
 import ProfileSetup from './components/ProfileSetup';
+import OnboardingTour from './components/OnboardingTour';
+import { useOnboarding } from './hooks/useOnboarding';
 
 function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('Home');
@@ -35,6 +37,7 @@ function App() {
   const { favorites, addFavorite } = useFavorites();
   const { userId, hasIdentity, location: profileLocation, loading: profileLoading, signIn } = useProfile();
   const { mode: recoveryMode } = usePasswordRecovery();
+  const onboarding = useOnboarding(userId);
 
   // 還在確認有沒有既有登入狀態（讀取 Supabase session）時先不渲染畫面，避免閃一下登入畫面
   if (profileLoading) {
@@ -54,6 +57,16 @@ function App() {
   if (!profileLocation) {
     return <ProfileSetup />;
   }
+
+  /** 切換底部分頁，並關掉詳細頁、個人主頁等疊在上面的畫面 */
+  const goTab = (tab: NavTab) => {
+    setActiveTab(tab);
+    setFavoriteDetailId(null);
+    setPostDetailId(null);
+    setPostFromProfile(false);
+    setShowPuzzle(false);
+    setShowProfile(false);
+  };
 
   return (
     <div className="app-shell">
@@ -167,17 +180,18 @@ function App() {
       {showNewPost && <NewPostModal onClose={() => setShowNewPost(false)} onSubmit={addPost} />}
       {notice && <Notification message={notice} onClose={() => setNotice(null)} />}
 
-      <BottomNav
-        compact={compactBars}
-        active={activeTab}
-        onChange={(tab) => {
-          setActiveTab(tab);
-          setFavoriteDetailId(null);
-          setPostDetailId(null);
-          setPostFromProfile(false);
-          setShowPuzzle(false);
-        }}
-      />
+      <BottomNav compact={compactBars && !onboarding.open} active={activeTab} onChange={goTab} />
+
+      {/* 新手導覽：每個帳號第一次進來（完成個人資料後）自動出現一次，設定裡可以重新看 */}
+      {onboarding.open && (
+        <OnboardingTour
+          onNavigate={goTab}
+          onFinish={(goToSwipe) => {
+            onboarding.finish();
+            goTab(goToSwipe ? 'Match' : 'Home');
+          }}
+        />
+      )}
     </div>
   );
 }

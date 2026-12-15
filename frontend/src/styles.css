@@ -3498,3 +3498,124 @@ a.settings-panel-item {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* ───────────── 新手導覽（OnboardingTour） ───────────── */
+
+.tour-root {
+  position: fixed;
+  inset: 0;
+  z-index: 1000; /* 蓋過底部導覽列（90）、彈出視窗（300） */
+}
+
+/* 中央說明卡：整個畫面變暗 */
+.tour-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(24, 33, 37, 0.62);
+}
+
+/* 聚光燈：透明框 + 超大陰影，陰影就是四周的暗色遮罩 */
+.tour-spotlight {
+  position: absolute;
+  border-radius: 16px;
+  box-shadow: 0 0 0 9999px rgba(24, 33, 37, 0.62);
+  outline: 2px solid rgba(255, 255, 255, 0.9);
+  transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+  pointer-events: none;
+}
+
+.tour-bubble {
+  position: absolute;
+  background: #fff;
+  border-radius: 18px;
+  padding: 16px 16px 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  transition: top 0.25s ease, left 0.25s ease;
+}
+
+.tour-progress {
+  margin: 0 0 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #8f5c69;
+}
+
+.tour-title {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  line-height: 1.4;
+  color: #1f1f1f;
+}
+
+.tour-body {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: #424242;
+}
+
+.tour-dots {
+  display: flex;
+  gap: 5px;
+  margin: 12px 0 10px;
+}
+
+.tour-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e0d6d3;
+}
+
+.tour-dot.is-active {
+  width: 16px;
+  border-radius: 3px;
+  background: #315a66;
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-actions-spacer {
+  flex: 1;
+}
+
+.tour-skip {
+  border: none;
+  background: none;
+  padding: 8px 4px;
+  color: #757575;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.tour-back,
+.tour-next {
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tour-back {
+  border: 1px solid #d6cdca;
+  background: #fff;
+  color: #315a66;
+}
+
+.tour-next {
+  border: none;
+  background: #315a66;
+  color: #fff;
+}
+
+.tour-next:focus-visible,
+.tour-back:focus-visible,
+.tour-skip:focus-visible {
+  outline: 2px solid #8f5c69;
+  outline-offset: 2px;
+}

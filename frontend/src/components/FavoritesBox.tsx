@@ -1,4 +1,6 @@
 import type { FavoriteCard } from '../hooks/useFavorites';
+import { isGooglePlace } from '../lib/googlePlaces';
+import GoogleMapsAttribution from './GoogleMapsAttribution';
 
 interface FavoritesBoxProps {
   favorites: FavoriteCard[];
@@ -37,6 +39,12 @@ function FavoritesBox({ favorites, onClose, onOpenDetail }: FavoritesBoxProps) {
           </button>
         ))}
       </div>
+      {/* 有 Google 地點時，依 Google 規範在同一個區塊標示來源 */}
+      {favorites.some((f) => isGooglePlace(f.id)) && (
+        <p className="google-attribution-row">
+          <GoogleMapsAttribution />
+        </p>
+      )}
     </section>
   );
 }

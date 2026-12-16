@@ -100,6 +100,18 @@ npm --prefix frontend run dev
 
 **同一把 `GOOGLE_PLACES_KEY` 也用在滑卡頁的「搜尋地區」**（`api/place-search.ts`，Text Search 查地名→座標）。不需要另外設定；沒設定金鑰時搜尋欄會顯示「搜尋地區功能尚未設定完成」。照片與搜尋共用 Text Search Pro 每月 5,000 次免費額度。
 
+### Google 地點資料的條款限制（務必遵守）
+
+依 [Google Places 政策](https://developers.google.com/maps/documentation/places/web-service/policies) 與 [服務條款第 15 節](https://cloud.google.com/maps-platform/terms/maps-service-terms)：
+
+- **只有地點 ID 可以永久保存**；店名、地址不能存進資料庫，座標最多暫存 30 天。所以 `favorites`、`trips`、`trip_stops` 對 Google 地點只存 `place_id`（`google-…`），名稱、地址、座標留空，顯示時由 `api/place-details.ts` 查（Place Details Pro，每月 5,000 次免費，每個地點 ID 算一次）。
+- **Google 地點不能畫在非 Google 地圖上**：行程地圖與月底拼圖地圖遇到 Google 地點時改用 Google 嵌入地圖（Maps Embed API，免費不限次數）；步行時間改用直線距離估算，不把 Google 座標送給第三方路線服務。
+- **畫面要標示「Google Maps」**（英文、不可翻譯），已做成 `GoogleMapsAttribution` 元件。
+
+**升級既有資料庫**：先在 SQL Editor 執行 `docs/supabase-google-places-compliance.sql` 第 1 段（加欄位），再部署前端；接著跑第 2 段預覽、第 3 段清理。
+
+**嵌入地圖金鑰**：Google Cloud → 憑證 → 瀏覽器金鑰（可沿用街景那把）→「API 限制」加入 **Maps Embed API**，「應用程式限制」設 **HTTP 參照網址**：`https://puzzleme-swart.vercel.app/*`、`http://localhost:5173/*`。另開一把時填入 Vercel 環境變數 `VITE_GOOGLE_EMBED_KEY`。
+
 ## 6. 好友系統的地基：Supabase Auth 匿名登入（必做，好友功能的前提）
 
 原本的登入只是把暱稱存在瀏覽器 `localStorage`，換裝置就是另一個人、任何人都能打一樣的暱稱冒充，沒辦法在這之上蓋好友、聊天這種需要「穩定指認出同一個人」的功能。現在改成呼叫 Supabase Auth 的**匿名登入**（`signInAnonymously`）：畫面上使用者體感完全不變（一樣只要打暱稱），但背後會拿到一個真正的帳號 `auth.uid()`，之後加好友、貼文按讚都能直接用它做權限判斷。

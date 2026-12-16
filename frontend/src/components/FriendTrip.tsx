@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { useProfile } from '../hooks/useProfile';
 import { useFriends } from '../hooks/useFriends';
 import { useTrips, type Trip } from '../hooks/useTrips';
+import { isGooglePlace } from '../lib/googlePlaces';
+import GoogleMapsAttribution from './GoogleMapsAttribution';
 import TripInvite from './TripInvite';
 
 function FriendTrip() {
@@ -175,6 +177,7 @@ function TripRow({ trip, onOpen }: { trip: Trip; onOpen: () => void }) {
       {trip.placeImage ? <img className="trip-row-thumb" src={trip.placeImage} alt="" /> : <span className="trip-row-thumb" />}
       <span className="trip-row-text">
         <strong>{trip.placeTitle}</strong>
+        {isGooglePlace(trip.placeId) && <GoogleMapsAttribution />}
         <span>
           {trip.visibility === 'public' ? '🌏' : '🔒'} {trip.myRole === 'organizer' ? '你發起的' : `由 ${trip.organizer.nickname} 發起`}・
           {joined + 1}/{trip.maxMembers} 人・{stops} 個景點

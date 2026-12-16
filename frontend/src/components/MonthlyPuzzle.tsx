@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
+import { isGooglePlace } from '../lib/googlePlaces';
+import { GoogleEmbedMap } from './TripRouteMap';
+import GoogleMapsAttribution from './GoogleMapsAttribution';
 import 'leaflet/dist/leaflet.css';
 import { useProfile } from '../hooks/useProfile';
 import { useTrips, type TripPerson } from '../hooks/useTrips';
@@ -114,9 +117,11 @@ function RouteMap({ places }: { places: RecapPlace[] }) {
   const located = places.filter((p) => p.lat != null && p.lng != null);
   // 景點或座標變了才重畫地圖（陣列每次渲染都是新的，所以比對內容組成的字串）
   const routeKey = located.map((p) => `${p.order}:${p.lat},${p.lng}`).join('|');
+  // 有 Google 地點時不能用 OpenStreetMap 地圖（Google 條款），改用 Google 嵌入地圖
+  const useGoogle = located.some((p) => isGooglePlace(p.placeId));
 
   useEffect(() => {
-    if (!ref.current || located.length === 0) return;
+    if (useGoogle || !ref.current || located.length === 0) return;
     const map = L.map(ref.current, { zoomControl: false, scrollWheelZoom: false });
     // OpenStreetMap 圖磚的使用規範要求標示來源
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -136,9 +141,19 @@ function RouteMap({ places }: { places: RecapPlace[] }) {
     return () => {
       map.remove();
     };
-  }, [routeKey]);
+  }, [routeKey, useGoogle]);
 
   if (located.length === 0) return null;
+  if (useGoogle) {
+    return (
+      <div className="route-map-google">
+        <GoogleEmbedMap
+          stops={located.map((p) => ({ order: p.order, title: p.title, lat: p.lat!, lng: p.lng!, placeId: p.placeId }))}
+        />
+        <GoogleMapsAttribution />
+      </div>
+    );
+  }
   return <div ref={ref} className="route-map" aria-label="本月路線地圖" />;
 }
 
@@ -191,6 +206,11 @@ function MonthlyPuzzle({ onClose }: { onClose: () => void }) {
               '點一片拼圖，看看是哪裡、跟誰去'
             )}
           </p>
+          {recap.places.some((p) => isGooglePlace(p.placeId)) && (
+            <p className="google-attribution-row">
+              <GoogleMapsAttribution />
+            </p>
+          )}
 
           <div className="monthly-puzzle-stats">
             <div>

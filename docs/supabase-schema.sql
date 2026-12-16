@@ -188,6 +188,7 @@ create policy "friendships delete involved"
 create table if not exists trips (
   id uuid primary key default gen_random_uuid(),
   organizer_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  place_id text,  -- 收藏時的卡片 id；google-… 只存 ID，名稱／地址／座標留空，顯示時再向 Google 查
   place_title text not null,
   place_address text,
   place_image text,
@@ -281,6 +282,8 @@ alter table trips add column if not exists visibility text not null default 'fri
 alter table trips add column if not exists max_members int not null default 4;
 alter table trips add column if not exists max_stops int not null default 3;
 alter table trips add column if not exists allow_member_stops boolean not null default false;
+-- Google 地點只存 ID（見 docs/supabase-google-places-compliance.sql）
+alter table trips add column if not exists place_id text;
 
 alter table trips drop constraint if exists trips_visibility_check;
 alter table trips add constraint trips_visibility_check check (visibility in ('friends', 'public'));
@@ -292,6 +295,7 @@ create table if not exists trip_stops (
   id uuid primary key default gen_random_uuid(),
   trip_id uuid not null references trips(id) on delete cascade,
   added_by uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  place_id text,  -- 同 trips.place_id
   place_title text not null,
   place_address text,
   place_image text,
@@ -300,6 +304,7 @@ create table if not exists trip_stops (
   place_lng double precision,
   created_at timestamptz not null default now()
 );
+alter table trip_stops add column if not exists place_id text;
 
 alter table trip_stops enable row level security;
 
@@ -451,8 +456,8 @@ create table if not exists favorites (
   description text,
   address text,
   tags jsonb not null default '[]'::jsonb,  -- 字串陣列，例如 ["咖啡廳"]
-  lat double precision not null,
-  lng double precision not null,
+  lat double precision,  -- Google 地點不存座標（條款），只存 place_id
+  lng double precision,
   saved_at timestamptz not null default now(),
   primary key (user_id, place_id)
 );
@@ -460,6 +465,8 @@ create table if not exists favorites (
 -- 收藏頁依「最新收藏在最前面」排序
 create index if not exists favorites_user_saved_idx on favorites (user_id, saved_at desc);
 
+alter table favorites alter column lat drop not null;
+alter table favorites alter column lng drop not null;
 alter table favorites enable row level security;
 
 -- 收藏是個人資料：只能讀、新增、修改、刪除自己的

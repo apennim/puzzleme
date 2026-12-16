@@ -241,7 +241,7 @@ async function fetchGoogleShops(lat: number, lng: number, signal: AbortSignal): 
         lat: shop.lat,
         lng: shop.lng,
         image: placeholderImage(cat),
-        photoCredit: 'Google 地圖',
+        photoCredit: 'Google Maps',
         address: shop.address || undefined,
         tags: [cat.label],
         source: 'google' as const,

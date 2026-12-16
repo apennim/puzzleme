@@ -3619,3 +3619,30 @@ a.settings-panel-item {
   outline: 2px solid #8f5c69;
   outline-offset: 2px;
 }
+
+/* Google Maps 來源標示（字型、大小、顏色依 Google 規範，不可翻譯或換行） */
+.google-maps-attribution {
+  display: inline-block;
+  font-family: Roboto, Arial, sans-serif;
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 16px;
+  color: #5e5e5e;
+  white-space: nowrap;
+}
+
+.trip-route-embed {
+  border: 0;
+  display: block;
+  width: 100%;
+}
+
+.google-attribution-row {
+  margin: 4px 0 0;
+  text-align: right;
+}
+
+.route-map-google .trip-route-embed {
+  height: 240px;
+  border-radius: 16px;
+}

@@ -17,8 +17,8 @@ create table if not exists favorites (
   description text,
   address text,
   tags jsonb not null default '[]'::jsonb,  -- 字串陣列，例如 ["咖啡廳"]
-  lat double precision not null,
-  lng double precision not null,
+  lat double precision,  -- Google 地點不存座標（條款），只存 place_id，顯示時再查
+  lng double precision,
   saved_at timestamptz not null default now(),
   primary key (user_id, place_id)
 );

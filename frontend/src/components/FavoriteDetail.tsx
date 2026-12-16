@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { FavoriteCard } from '../hooks/useFavorites';
 import { useFriends } from '../hooks/useFriends';
 import { useProfile } from '../hooks/useProfile';
+import { isGooglePlace } from '../lib/googlePlaces';
+import GoogleMapsAttribution from './GoogleMapsAttribution';
 import { createTrip, DEFAULT_TRIP_SETTINGS, type TripSettings } from '../hooks/useTrips';
 
 interface FavoriteDetailProps {
@@ -214,6 +216,7 @@ function FavoriteDetail({ favorite, previous, onClose, onOpenDetail }: FavoriteD
 
       <div className="favorite-detail-info">
         {favorite.address && <p className="card-address">{favorite.address}</p>}
+        {isGooglePlace(favorite.id) && <GoogleMapsAttribution />}
       </div>
 
       {favorite.tags && favorite.tags.length > 0 && (

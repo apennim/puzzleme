@@ -24,6 +24,8 @@ export interface RecapPlace {
   image: string;
   lat: number | null;
   lng: number | null;
+  /** 收藏時的卡片 id；google-… 代表 Google 地點（地圖要改用 Google 地圖） */
+  placeId: string | null;
   tripId: string;
   /** 這個景點那趟行程，和誰一起去（不含自己） */
   companions: TripPerson[];
@@ -78,8 +80,8 @@ export function buildMonthlyRecap(trips: Trip[], userId: string, now = new Date(
   const places: RecapPlace[] = [];
   for (const { trip, companions } of recapTrips) {
     const stops = [
-      { title: trip.placeTitle, image: trip.placeImage, lat: trip.placeLat, lng: trip.placeLng },
-      ...trip.stops.map((s) => ({ title: s.title, image: s.image, lat: s.lat, lng: s.lng })),
+      { title: trip.placeTitle, image: trip.placeImage, lat: trip.placeLat, lng: trip.placeLng, placeId: trip.placeId },
+      ...trip.stops.map((s) => ({ title: s.title, image: s.image, lat: s.lat, lng: s.lng, placeId: s.placeId })),
     ];
     for (const stop of stops) {
       places.push({ ...stop, order: places.length + 1, tripId: trip.id, companions });

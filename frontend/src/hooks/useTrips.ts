@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import type { FavoriteCard } from './useFavorites';
+import { fetchPlaceDetails, googlePlaceIdOf, UNAVAILABLE_TITLE, type GooglePlaceDetail } from '../lib/googlePlaces';
 
 export type TripMemberStatus = 'invited' | 'joined' | 'declined';
 export type TripVisibility = 'friends' | 'public';
@@ -16,6 +17,8 @@ export interface TripMember extends TripPerson {
 }
 
 export interface TripPlace {
+  /** 收藏時的卡片 id（google-…、wiki-…、osm-…）；舊資料可能沒有 */
+  placeId: string | null;
   title: string;
   address: string;
   image: string;
@@ -50,6 +53,8 @@ export const DEFAULT_TRIP_SETTINGS: TripSettings = {
 export interface Trip extends TripSettings {
   id: string;
   organizer: TripPerson;
+  /** 第一個景點的卡片 id（google-… 表示 Google 地點，名稱與地址是顯示時才查的） */
+  placeId: string | null;
   placeTitle: string;
   placeAddress: string;
   placeImage: string;
@@ -67,6 +72,7 @@ export interface Trip extends TripSettings {
 interface TripRow {
   id: string;
   organizer_id: string;
+  place_id: string | null;
   place_title: string;
   place_address: string | null;
   place_image: string | null;
@@ -83,6 +89,7 @@ interface TripRow {
     | {
         id: string;
         added_by: string;
+        place_id: string | null;
         place_title: string;
         place_address: string | null;
         place_image: string | null;
@@ -98,6 +105,35 @@ interface ProfileRow {
   id: string;
   nickname: string | null;
   avatar_url: string | null;
+}
+
+/**
+ * 景點寫進 trips／trip_stops 的欄位。Google 地點只存 place_id，
+ * 店名、地址、座標不存（Google 條款只允許永久保存地點 ID），讀出來時再查。
+ */
+function placeColumns(place: FavoriteCard) {
+  const google = googlePlaceIdOf(place.id) != null;
+  return {
+    place_id: place.id,
+    place_title: google ? '' : place.title,
+    place_address: google ? null : (place.address ?? ''),
+    place_image: place.image,
+    place_tags: place.tags ?? [],
+    place_lat: google ? null : place.lat,
+    place_lng: google ? null : place.lng,
+  };
+}
+
+/** 把 Google 地點補上最新的名稱、地址、座標；查不到就顯示「暫時無法載入」 */
+function withDetails<T extends { placeId: string | null; title: string; address: string; lat: number | null; lng: number | null }>(
+  place: T,
+  details: Map<string, GooglePlaceDetail | null>,
+): T {
+  const id = googlePlaceIdOf(place.placeId);
+  if (!id) return place;
+  const d = details.get(id);
+  if (!d) return { ...place, title: UNAVAILABLE_TITLE, address: '', lat: null, lng: null };
+  return { ...place, title: d.name, address: d.address, lat: d.lat, lng: d.lng };
 }
 
 /** 名額：發起人＋邀請中＋已加入（婉拒的人讓出名額） */
@@ -124,7 +160,7 @@ function friendlyError(message: string | undefined, fallback: string): string {
 }
 
 /**
- * 發起行程：把收藏的景點複製一份存進 trips（連同行程設定），
+ * 發起行程：把收藏的景點複製一份存進 trips（連同行程設定；Google 地點只存 ID），
  * 再替每位被邀請的好友建一筆 trip_members（狀態 invited）。回傳一句可以直接顯示的結果訊息。
  */
 export async function createTrip(
@@ -142,12 +178,7 @@ export async function createTrip(
   const { data: trip, error } = await supabase
     .from('trips')
     .insert({
-      place_title: place.title,
-      place_address: place.address ?? '',
-      place_image: place.image,
-      place_tags: place.tags ?? [],
-      place_lat: place.lat,
-      place_lng: place.lng,
+      ...placeColumns(place),
       visibility: settings.visibility,
       max_members: settings.maxMembers,
       max_stops: settings.maxStops,
@@ -226,6 +257,14 @@ export function useTrips(userId: string | null) {
         people.set(p.id, { userId: p.id, nickname: p.nickname ?? '', avatarUrl: p.avatar_url ?? '' });
       }
     }
+    // Google 地點：一次查齊所有行程、所有站的最新資料
+    const details = await fetchPlaceDetails(
+      rows
+        .flatMap((r) => [r.place_id, ...(r.trip_stops ?? []).map((s) => s.place_id)])
+        .map((id) => googlePlaceIdOf(id))
+        .filter((id): id is string => id != null),
+    );
+
     const personOf = (id: string): TripPerson => people.get(id) ?? { userId: id, nickname: '（未知使用者）', avatarUrl: '' };
 
     setTrips(
@@ -235,25 +274,42 @@ export function useTrips(userId: string | null) {
         const stops = (r.trip_stops ?? [])
           .slice()
           .sort((a, b) => a.created_at.localeCompare(b.created_at))
-          .map((s) => ({
-            id: s.id,
-            addedBy: personOf(s.added_by),
-            title: s.place_title,
-            address: s.place_address ?? '',
-            image: s.place_image ?? '',
-            tags: s.place_tags ?? [],
-            lat: s.place_lat,
-            lng: s.place_lng,
-          }));
+          .map((s) =>
+            withDetails(
+              {
+                id: s.id,
+                addedBy: personOf(s.added_by),
+                placeId: s.place_id ?? null,
+                title: s.place_title,
+                address: s.place_address ?? '',
+                image: s.place_image ?? '',
+                tags: s.place_tags ?? [],
+                lat: s.place_lat,
+                lng: s.place_lng,
+              },
+              details,
+            ),
+          );
+        const first = withDetails(
+          {
+            placeId: r.place_id ?? null,
+            title: r.place_title,
+            address: r.place_address ?? '',
+            lat: r.place_lat,
+            lng: r.place_lng,
+          },
+          details,
+        );
         return {
           id: r.id,
           organizer: personOf(r.organizer_id),
-          placeTitle: r.place_title,
-          placeAddress: r.place_address ?? '',
+          placeId: first.placeId,
+          placeTitle: first.title,
+          placeAddress: first.address,
           placeImage: r.place_image ?? '',
           placeTags: r.place_tags ?? [],
-          placeLat: r.place_lat,
-          placeLng: r.place_lng,
+          placeLat: first.lat,
+          placeLng: first.lng,
           visibility: r.visibility ?? 'friends',
           maxMembers: r.max_members ?? DEFAULT_TRIP_SETTINGS.maxMembers,
           maxStops: r.max_stops ?? DEFAULT_TRIP_SETTINGS.maxStops,
@@ -316,12 +372,7 @@ export function useTrips(userId: string | null) {
     async (trip: Trip, place: FavoriteCard): Promise<boolean> => {
       const { error } = await supabase.from('trip_stops').insert({
         trip_id: trip.id,
-        place_title: place.title,
-        place_address: place.address ?? '',
-        place_image: place.image,
-        place_tags: place.tags ?? [],
-        place_lat: place.lat,
-        place_lng: place.lng,
+        ...placeColumns(place),
       });
       if (error) {
         console.error('新增景點失敗', error);

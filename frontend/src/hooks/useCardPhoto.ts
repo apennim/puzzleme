@@ -46,7 +46,7 @@ export function useCardPhoto(card: SwipeCardData | undefined): CardPhoto {
         if (uri) {
           setPhoto({
             src: uri,
-            credit: card.googlePhotoAuthor ? `照片：${card.googlePhotoAuthor} · Google 地圖` : 'Google 地圖',
+            credit: card.googlePhotoAuthor ? `照片：${card.googlePhotoAuthor} · Google Maps` : 'Google Maps',
             creditUrl: card.googlePhotoAuthorUri || card.mapsUri,
           });
         } else {
@@ -60,7 +60,7 @@ export function useCardPhoto(card: SwipeCardData | undefined): CardPhoto {
           const author = g.attributions[0];
           setPhoto({
             src: g.photoUri,
-            credit: author ? `照片：${author.displayName} · Google 地圖` : 'Google 地圖',
+            credit: author ? `照片：${author.displayName} · Google Maps` : 'Google Maps',
             creditUrl: author?.uri ?? g.googleMapsUri,
           });
         } else {

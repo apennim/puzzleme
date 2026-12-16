@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { fetchPlaceDetails, googlePlaceIdOf, UNAVAILABLE_TITLE } from '../lib/googlePlaces';
 
 /**
  * 收藏（滑卡左滑收藏的景點／店家），跟著帳號存在 Supabase 的 favorites 表，
@@ -11,6 +12,8 @@ import { supabase } from '../lib/supabaseClient';
  * - 樂觀更新：按收藏時畫面立刻更新，寫入失敗才還原。
  * - 舊資料搬家：以前存在 localStorage 的收藏，第一次登入時自動上傳到雲端，成功後才刪除本機那份。
  * - 退路：如果雲端讀不到（例如 favorites 表還沒建立），自動改回 localStorage 模式，功能照常。
+ * - Google 地點：依 Google 條款只存地點 ID（place_id），店名、地址、座標不寫進資料庫或 localStorage，
+ *   讀出來後再用 fetchPlaceDetails() 向 Google 查最新資料（見 lib/googlePlaces.ts）。
  */
 
 /** 舊版存在瀏覽器裡的收藏（也是雲端失敗時的退路） */
@@ -26,6 +29,8 @@ export interface FavoriteCard {
   lat: number;
   lng: number;
   savedAt: number;
+  /** Google 地點這次查不到資料（網路、未登入或店家已移除）：名稱與座標都不可用 */
+  unavailable?: boolean;
 }
 
 interface FavoriteRow {
@@ -35,8 +40,8 @@ interface FavoriteRow {
   description: string | null;
   address: string | null;
   tags: string[] | null;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   saved_at: string;
 }
 
@@ -61,10 +66,40 @@ function readLocal(): FavoriteCard[] {
 
 function writeLocal(list: FavoriteCard[]) {
   try {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify(list));
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(list.map(stripGoogle)));
   } catch {
     // 空間不足或隱私模式：只維持記憶體內狀態
   }
+}
+
+// ───────────── Google 地點：存之前拿掉內容、讀出來再補回 ─────────────
+
+/** Google 地點只留 ID（與我們自己產生的類別標籤、替代圖），店名、地址、座標都拿掉 */
+function stripGoogle(f: FavoriteCard): FavoriteCard {
+  if (!googlePlaceIdOf(f.id)) return f;
+  return { ...f, title: '', description: undefined, address: undefined, lat: 0, lng: 0, unavailable: undefined };
+}
+
+/** 把清單裡的 Google 地點補上最新的店名、地址、座標（只放在記憶體） */
+async function hydrate(list: FavoriteCard[]): Promise<FavoriteCard[]> {
+  const ids = list.map((f) => googlePlaceIdOf(f.id)).filter((id): id is string => id != null);
+  if (ids.length === 0) return list;
+  const details = await fetchPlaceDetails(ids);
+  return list.map((f) => {
+    const id = googlePlaceIdOf(f.id);
+    if (!id) return f;
+    const d = details.get(id);
+    if (!d) return { ...f, title: UNAVAILABLE_TITLE, address: undefined, lat: 0, lng: 0, unavailable: true };
+    return {
+      ...f,
+      title: d.name,
+      address: d.address,
+      description: d.typeLabel ? `${d.typeLabel}・Google Maps` : f.description,
+      lat: d.lat,
+      lng: d.lng,
+      unavailable: undefined,
+    };
+  });
 }
 
 // ───────────── 資料列 ↔ 卡片 ─────────────
@@ -77,23 +112,25 @@ function fromRow(r: FavoriteRow): FavoriteCard {
     description: r.description ?? undefined,
     address: r.address ?? undefined,
     tags: r.tags ?? [],
-    lat: r.lat,
-    lng: r.lng,
+    lat: r.lat ?? 0,
+    lng: r.lng ?? 0,
     savedAt: new Date(r.saved_at).getTime(),
   };
 }
 
 function toRow(userId: string, f: FavoriteCard) {
+  const google = googlePlaceIdOf(f.id) != null;
   return {
     user_id: userId,
     place_id: f.id,
-    title: f.title,
+    // Google 地點：店名、地址、座標不存（條款只允許永久保存地點 ID）
+    title: google ? '' : f.title,
     image: f.image ?? '',
-    description: f.description ?? null,
-    address: f.address ?? null,
+    description: google ? null : (f.description ?? null),
+    address: google ? null : (f.address ?? null),
     tags: f.tags ?? [],
-    lat: f.lat,
-    lng: f.lng,
+    lat: google ? null : f.lat,
+    lng: google ? null : f.lng,
     saved_at: new Date(f.savedAt).toISOString(),
   };
 }
@@ -137,12 +174,14 @@ async function loadFor(userId: string) {
       .eq('user_id', userId)
       .order('saved_at', { ascending: false });
     if (error) throw error;
+    const favorites = await hydrate((data as FavoriteRow[]).map(fromRow));
     if (state.userId !== userId) return; // 讀取期間換了帳號
-    setState({ favorites: (data as FavoriteRow[]).map(fromRow), loading: false, mode: 'cloud' });
+    setState({ favorites, loading: false, mode: 'cloud' });
   } catch (e) {
     console.warn('讀取雲端收藏失敗，暫時改用這台裝置上的收藏（favorites 表是否已建立？）', e);
+    const favorites = await hydrate(readLocal());
     if (state.userId !== userId) return;
-    setState({ favorites: readLocal(), loading: false, mode: 'local' });
+    setState({ favorites, loading: false, mode: 'local' });
   }
 }
 

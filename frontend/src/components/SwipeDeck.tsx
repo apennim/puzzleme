@@ -447,7 +447,7 @@ function LocationBar({ areaName, locStatus, nearbyState, nearbyCount, sources, o
 
   const credits = [
     sources.includes('wikipedia') && '維基百科',
-    sources.includes('google') && 'Google 地圖',
+    sources.includes('google') && 'Google Maps',
     sources.includes('osm') && '© OpenStreetMap contributors',
   ].filter(Boolean);
 

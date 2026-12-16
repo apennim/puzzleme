@@ -24,6 +24,8 @@ const MIN_REQUEST_GAP_MS = 1100;
 export interface RoutePoint {
   lat: number;
   lng: number;
+  /** Google 地點：座標不送給第三方路線服務（Google 條款），一律用直線距離估算 */
+  google?: boolean;
 }
 
 export interface WalkLeg {
@@ -38,8 +40,10 @@ export interface WalkLeg {
 
 export interface WalkRoute {
   legs: WalkLeg[];
-  /** true = 路線服務連不上，用直線距離估算 */
+  /** true = 用直線距離估算（路線服務連不上，或行程裡有 Google 地點） */
   estimated: boolean;
+  /** 估算的原因：offline = 路線服務連不上；google = 行程含 Google 地點 */
+  reason?: 'offline' | 'google';
 }
 
 export function distanceMeters(a: RoutePoint, b: RoutePoint): number {
@@ -214,6 +218,8 @@ async function fetchRoute(points: RoutePoint[], signal?: AbortSignal): Promise<W
 /** 依序算出每兩個相鄰景點之間的步行路線；服務失敗時回傳直線估算（estimated: true） */
 export async function getWalkingRoute(points: RoutePoint[], signal?: AbortSignal): Promise<WalkRoute> {
   if (points.length < 2) return { legs: [], estimated: false };
+  // Google 地點的座標不能拿去搭配第三方地圖服務：整條路線改用自己算的直線估算
+  if (points.some((p) => p.google)) return { ...estimatedRoute(points), reason: 'google' };
   const key = cacheKey(points);
   const cached = readCache(key);
   if (cached) return cached;
@@ -224,6 +230,6 @@ export async function getWalkingRoute(points: RoutePoint[], signal?: AbortSignal
   } catch (e) {
     if (signal?.aborted) throw e;
     console.warn('步行路線服務暫時無法使用，改用直線距離估算', e);
-    return estimatedRoute(points); // 估算結果不快取，下次再試路線服務
+    return { ...estimatedRoute(points), reason: 'offline' }; // 估算結果不快取，下次再試路線服務
   }
 }

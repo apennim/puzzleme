@@ -5,6 +5,8 @@ import { useFavorites, type FavoriteCard } from '../hooks/useFavorites';
 import { useProfile } from '../hooks/useProfile';
 import { canAddStop, seatsTaken, stopCount, type Trip, type TripPerson } from '../hooks/useTrips';
 import TripRouteMap, { useWalkingRoute, type MapStop } from './TripRouteMap';
+import { isGooglePlace } from '../lib/googlePlaces';
+import GoogleMapsAttribution from './GoogleMapsAttribution';
 import { estimateWalkSeconds, formatWalkTime, isTooFar, MAX_WALK_MINUTES, type WalkLeg } from '../lib/walkingRoute';
 
 interface TripInviteProps {
@@ -32,7 +34,8 @@ function StopPicker({
   // 新的景點會接在最後一站後面：用直線距離先估算步行時間，近的排前面，太遠的先提醒
   const last = tripStopsInOrder(trip).filter(hasCoords).slice(-1)[0];
   const options = favorites
-    .filter((f) => !inTrip.has(f.title))
+    // 查不到資料的 Google 地點不能加進行程（沒有名稱與座標）
+    .filter((f) => !f.unavailable && !inTrip.has(f.title))
     .map((f) => ({ place: f, seconds: last ? estimateWalkSeconds(last, f) : null }))
     .sort((a, b) => (a.seconds ?? Infinity) - (b.seconds ?? Infinity));
 
@@ -73,6 +76,11 @@ function StopPicker({
                 </span>
               </button>
             ))}
+            {options.some(({ place }) => isGooglePlace(place.id)) && (
+              <p className="google-attribution-row">
+                <GoogleMapsAttribution />
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -83,8 +91,8 @@ function StopPicker({
 /** 行程所有景點依順序排好：第 1 站是 trips 上的景點，之後是 trip_stops */
 function tripStopsInOrder(trip: Trip) {
   return [
-    { order: 1, title: trip.placeTitle, lat: trip.placeLat, lng: trip.placeLng },
-    ...trip.stops.map((s, i) => ({ order: i + 2, title: s.title, lat: s.lat, lng: s.lng })),
+    { order: 1, title: trip.placeTitle, lat: trip.placeLat, lng: trip.placeLng, placeId: trip.placeId },
+    ...trip.stops.map((s, i) => ({ order: i + 2, title: s.title, lat: s.lat, lng: s.lng, placeId: s.placeId })),
   ];
 }
 
@@ -164,7 +172,10 @@ function TripInvite({ trip, onClose, onRespond, onAddStop }: TripInviteProps) {
   const { userId } = useProfile();
   const distanceKm = useDistanceKm(trip.placeLat, trip.placeLng);
   const allStops = useMemo(() => tripStopsInOrder(trip), [trip]);
-  const mapStops: MapStop[] = useMemo(() => allStops.filter(hasCoords), [allStops]);
+  const mapStops: MapStop[] = useMemo(
+    () => allStops.filter(hasCoords).map((s) => ({ ...s, google: isGooglePlace(s.placeId) })),
+    [allStops],
+  );
   const { route, loading: routeLoading } = useWalkingRoute(mapStops);
   /** 第 N 站出發的那一段路（key = 起點站的 order） */
   const legFrom = new Map<number, WalkLeg>();
@@ -224,6 +235,7 @@ function TripInvite({ trip, onClose, onRespond, onAddStop }: TripInviteProps) {
       <div className="trip-invite-info">
         <h2 className="trip-invite-title">{trip.placeTitle}</h2>
         {trip.placeAddress && <p className="trip-invite-address">{trip.placeAddress}</p>}
+        {[trip.placeId, ...trip.stops.map((s) => s.placeId)].some(isGooglePlace) && <GoogleMapsAttribution />}
       </div>
 
       {trip.placeTags.length > 0 && (

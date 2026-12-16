@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import cardDataRaw from '../assets/cardData.json';
 import { useCardPhoto } from '../hooks/useCardPhoto';
 import { useUserLocation } from '../hooks/useUserLocation';
-import { fetchNearbyPlaces, formatDistance, type NearbyResult } from '../lib/nearbyPlaces';
+import { fetchNearbyPlaces, formatDistance, searchResultToCard, type NearbyResult } from '../lib/nearbyPlaces';
 import type { PlaceSearchResult } from '../lib/placeSearch';
 import AreaSearch from './AreaSearch';
 // @ts-ignore
@@ -249,7 +249,12 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
   return (
     <section className="card">
       <div className="card-body swipe-board">
-        <AreaSearch area={area} onSelect={changeArea} onClear={() => changeArea(null)} />
+        <AreaSearch
+          area={area}
+          onSelect={changeArea}
+          onClear={() => changeArea(null)}
+          onFavorite={(r) => onMatch(searchResultToCard(r))}
+        />
         <LocationBar
           areaName={area?.name ?? null}
           locStatus={locStatus}

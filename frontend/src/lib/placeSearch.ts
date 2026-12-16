@@ -10,6 +10,10 @@ export interface PlaceSearchResult {
   address: string;
   lat: number;
   lng: number;
+  /** Google 主要類型（例如 womens_clothing_store、subway_station），舊版 API 回應可能沒有 */
+  primaryType?: string;
+  /** Google 主要類型的中文名稱（例如「女裝店」） */
+  typeLabel?: string;
 }
 
 const memo = new Map<string, PlaceSearchResult[]>();

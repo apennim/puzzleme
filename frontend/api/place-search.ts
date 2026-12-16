@@ -22,6 +22,8 @@ interface PlacesSearchResponse {
     displayName?: { text: string };
     formattedAddress?: string;
     location?: { latitude: number; longitude: number };
+    primaryType?: string;
+    primaryTypeDisplayName?: { text: string };
   }>;
 }
 
@@ -64,11 +66,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': placesKey,
-        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location',
+        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.primaryTypeDisplayName',
       },
       body: JSON.stringify({
         textQuery: q,
         languageCode: 'zh-TW',
+        // primaryType／primaryTypeDisplayName 與上面幾個欄位同屬 Text Search Pro，不會多收費；
+        // 用來讓搜尋結果直接收藏時有類別標籤（例如「女裝店」「地鐵站」）
         // 偏好台灣的結果（只是排序偏好，搜國外地名仍然找得到）
         regionCode: 'TW',
         pageSize: 5,
@@ -88,6 +92,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         address: p.formattedAddress ?? '',
         lat: p.location!.latitude,
         lng: p.location!.longitude,
+        primaryType: p.primaryType ?? '',
+        typeLabel: p.primaryTypeDisplayName?.text ?? '',
       }));
     res.status(200).json({ results });
   } catch (e) {

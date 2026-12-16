@@ -19,6 +19,7 @@
 import * as turf from '@turf/turf';
 import type { SwipeCardData } from '../components/SwipeDeck';
 import { supabase } from './supabaseClient';
+import type { PlaceSearchResult } from './placeSearch';
 
 /** 維基景點搜尋半徑（公尺，API 上限 10000） */
 const WIKI_RADIUS = 2000;
@@ -91,6 +92,7 @@ const CATEGORIES: Record<string, Category> = {
   park: { label: '公園', emoji: '🌳', colors: ['#4f8f5c', '#a8d6b3'] },
   historic: { label: '古蹟', emoji: '🏯', colors: ['#8f6b4f', '#d6bfa8'] },
   place: { label: '景點', emoji: '📍', colors: ['#8f5c69', '#c29c8f'] },
+  transit: { label: '捷運站', emoji: '🚇', colors: ['#315a66', '#94acb6'] },
 };
 
 const placeholderCache = new Map<string, string>();
@@ -215,6 +217,35 @@ function googleCategory(shop: GoogleShop): Category {
     return CATEGORIES.restaurant;
   }
   return shop.group === 'cafe' ? CATEGORIES.cafe : CATEGORIES.restaurant;
+}
+
+/**
+ * 「搜尋地區」的結果直接收藏用：轉成跟滑卡一樣的卡片（id 用 google-<place id>，
+ * 收藏與行程只存 ID，名稱地址顯示時再查，與滑卡的 Google 店家相同）。
+ */
+export function searchResultToCard(r: PlaceSearchResult): SwipeCardData {
+  const t = r.primaryType ?? '';
+  let cat: Category;
+  if (/subway|train|transit|light_rail|bus_station/.test(t)) cat = CATEGORIES.transit;
+  else if (t === 'womens_clothing_store') cat = CATEGORIES.womens_fashion;
+  else if (/clothing|apparel|fashion/.test(t)) cat = CATEGORIES.fashion;
+  else if (/museum|art_gallery|park|tourist|historic|landmark|temple|church/.test(t)) {
+    cat = googleCategory({ group: 'sight', primaryType: t } as GoogleShop);
+  } else if (/cafe|coffee|tea|bakery|dessert|ice_cream|restaurant|food|bistro|diner|meal|bar$/.test(t)) {
+    cat = googleCategory({ group: 'food', primaryType: t } as GoogleShop);
+  } else cat = { ...CATEGORIES.place, label: r.typeLabel || CATEGORIES.place.label };
+  return {
+    id: `google-${r.id}`,
+    title: r.name,
+    description: r.typeLabel ? `${r.typeLabel}・從搜尋加入的地點` : '從搜尋加入的地點',
+    lat: r.lat,
+    lng: r.lng,
+    image: placeholderImage(cat),
+    photoCredit: 'Google Maps',
+    address: r.address || undefined,
+    tags: [cat.label],
+    source: 'google',
+  };
 }
 
 /**

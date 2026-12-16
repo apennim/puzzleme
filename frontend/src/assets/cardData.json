@@ -46,18 +46,6 @@
       "tags": ["市場", "古蹟", "在地美食"]
     },
     {
-      "id": "card-5-sp",
-      "title": "✨ 幻猻家珈琲 (SP 合作商家)",
-      "image": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5c/%E3%80%90%E5%8F%B0%E5%8C%97%E6%99%AF%E9%BB%9E%E3%80%91%E9%98%BF%E9%81%94%E9%98%BF%E6%B0%B8%E5%92%96%E5%95%A1%E5%BB%B3_%2830688187055%29.jpg/960px-%E3%80%90%E5%8F%B0%E5%8C%97%E6%99%AF%E9%BB%9E%E3%80%91%E9%98%BF%E9%81%94%E9%98%BF%E6%B0%B8%E5%92%96%E5%95%A1%E5%BB%B3_%2830688187055%29.jpg",
-      "photoCredit": "咖啡廳示意 · fullfen666 / Wikimedia Commons, CC BY-SA 2.0",
-      "lat": 25.0541,
-      "lng": 121.5097,
-      "description": "精選咖啡與古董傢俱的融合空間 - 左滑解鎖特殊彩蛋！",
-      "address": "台北市大同區民生西路 152 巷 8 號",
-      "tags": ["咖啡廳", "SP 商家", "古董傢俱"],
-      "isSP": true
-    },
-    {
       "id": "card-6",
       "title": "林家花園 - 古蹟",
       "image": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/Lin_Family_Mansion_and_Garden_2006-6-28_11-16-18_0048.jpg/960px-Lin_Family_Mansion_and_Garden_2006-6-28_11-16-18_0048.jpg",

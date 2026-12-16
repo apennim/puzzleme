@@ -162,11 +162,7 @@ function App() {
                 lat: card.lat,
                 lng: card.lng,
               });
-              setNotice(
-                card.isSP
-                  ? `⭐ 已收入收藏盒！${card.title} 是 SP 合作商家，加入行程可解鎖稀有碎片！`
-                  : `⭐ 已收入收藏盒：${card.title}`,
-              );
+              setNotice(`⭐ 已收入收藏盒：${card.title}`);
             }}
           />
         )}

@@ -19,7 +19,6 @@ export interface SwipeCardData {
   photoCredit?: string;
   address?: string;
   tags?: string[];
-  isSP?: boolean;
   /** 距離使用者目前位置（公尺），有定位時才有 */
   distance?: number;
   /** 卡片資料來源：策展（cardData.json）／維基百科／OpenStreetMap／Google 地圖 */
@@ -37,7 +36,6 @@ const CURATED_NEARBY_METERS = 500;
 function loadCuratedCards(): SwipeCardData[] {
   return (cardDataRaw.cards as SwipeCardData[]).map((card) => ({
     ...card,
-    isSP: card.isSP || false,
     source: 'curated' as const,
   }));
 }
@@ -211,7 +209,7 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
     swipedRef.current.add(card.id);
     if (action === 'save') {
       onMatch(card);
-      setLastAction(card.isSP ? `✨ 稀有 SP！${card.title} 已加入行程！` : `✅ Match: ${card.title}`);
+      setLastAction(`✅ Match: ${card.title}`);
     } else {
       setLastAction(`❌ Discard: ${card.title}`);
     }
@@ -267,7 +265,7 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
           {/* 後景卡片（隱約可見）：靜態掛載，內容隨牌堆更新 */}
           {nextCard && (
             <div
-              className={`swipe-card swipe-card-bg ${nextCard.isSP ? 'special-card' : ''}`}
+              className="swipe-card swipe-card-bg"
               aria-hidden="true"
             >
               <div className="card-image" style={{ backgroundImage: `url(${bgPhoto.src})` }} />
@@ -292,7 +290,7 @@ function SwipeDeck({ onMatch }: SwipeDeckProps) {
           {/* 主卡片：單一持久節點，不隨換卡掛載／卸載 */}
           {topCard && (
             <motion.div
-              className={`swipe-card ${topCard.isSP ? 'special-card' : ''}`}
+              className="swipe-card"
               drag="x"
               dragSnapToOrigin
               dragConstraints={{ left: 0, right: 0 }}

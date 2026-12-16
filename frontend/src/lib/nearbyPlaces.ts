@@ -78,6 +78,8 @@ const CATEGORIES: Record<string, Category> = {
   food_court: { label: '美食廣場', emoji: '🍱', colors: ['#c0613f', '#f2c879'] },
   bakery: { label: '麵包店', emoji: '🥐', colors: ['#b5835a', '#ecd2a8'] },
   confectionery: { label: '甜點', emoji: '🍰', colors: ['#c76b8f', '#f3c1d3'] },
+  fashion: { label: '服飾店', emoji: '👕', colors: ['#a0526d', '#e8b4c8'] },
+  womens_fashion: { label: '女裝店', emoji: '👗', colors: ['#c76b8f', '#f3c1d3'] },
   books: { label: '書店', emoji: '📚', colors: ['#4f6d7a', '#a9c4cf'] },
   gift: { label: '選物店', emoji: '🎁', colors: ['#7a5c8f', '#c9b3dc'] },
   craft: { label: '手作', emoji: '🧵', colors: ['#7a5c8f', '#e0c3a8'] },
@@ -178,7 +180,7 @@ async function fetchWikipediaPlaces(lat: number, lng: number, signal: AbortSigna
 
 interface GoogleShop {
   id: string;
-  group: 'cafe' | 'food' | 'sight';
+  group: 'cafe' | 'food' | 'fashion' | 'sight';
   name: string;
   address: string;
   lat: number;
@@ -202,6 +204,7 @@ function googleCategory(shop: GoogleShop): Category {
     if (/historic|temple|shrine|worship|church|monument/.test(t)) return CATEGORIES.historic;
     return CATEGORIES.attraction;
   }
+  if (shop.group === 'fashion') return t === 'womens_clothing_store' ? CATEGORIES.womens_fashion : CATEGORIES.fashion;
   if (t === 'cafe' || t.includes('coffee')) return CATEGORIES.cafe;
   if (t === 'tea_house' || t.includes('tea')) return CATEGORIES.tea;
   if (t === 'bakery') return CATEGORIES.bakery;
@@ -263,14 +266,22 @@ async function fetchShops(
   lat: number,
   lng: number,
   signal: AbortSignal,
-): Promise<{ cards: SwipeCardData[]; sights: SwipeCardData[]; source: 'google' | 'osm' }> {
+): Promise<{ cards: SwipeCardData[]; sights: SwipeCardData[]; fashion: SwipeCardData[]; source: 'google' | 'osm' }> {
   const google = await fetchGoogleShops(lat, lng, signal);
   if (google) {
     // Google 也會回傳附近景點，跟維基的景點放在一起
     const isSight = (c: SwipeCardData) => c.id.startsWith('google-sight-');
-    return { cards: google.filter((c) => !isSight(c)), sights: google.filter(isSight), source: 'google' };
+    // 服飾店另外一組，牌堆裡固定穿插，才不會被距離更近的大量餐廳擠出前 40 張
+    const fashionLabels = [CATEGORIES.fashion.label, CATEGORIES.womens_fashion.label];
+    const isFashion = (c: SwipeCardData) => !isSight(c) && Boolean(c.tags?.some((t) => fashionLabels.includes(t)));
+    return {
+      cards: google.filter((c) => !isSight(c) && !isFashion(c)),
+      sights: google.filter(isSight),
+      fashion: google.filter(isFashion),
+      source: 'google',
+    };
   }
-  return { cards: await fetchOsmPlaces(lat, lng, signal), sights: [], source: 'osm' };
+  return { cards: await fetchOsmPlaces(lat, lng, signal), sights: [], fashion: [], source: 'osm' };
 }
 
 // ───────────── 來源 3：OpenStreetMap 附近店家（備援） ─────────────
@@ -462,6 +473,7 @@ export async function fetchNearbyPlaces(
   const osmCards = shopsResult.status === 'fulfilled' ? withDistance(shopsResult.value.cards) : [];
   // 景點：維基＋Google 合在一起依距離排序，同名的只留較近的那一筆
   const googleSights = shopsResult.status === 'fulfilled' ? shopsResult.value.sights : [];
+  const fashionCards = shopsResult.status === 'fulfilled' ? withDistance(shopsResult.value.fashion) : [];
   const allSights = withDistance([...wikiCards, ...googleSights]);
 
   // 同名去重（維基與 OSM 常常同時有同一個景點，保留有照片的維基版本）
@@ -475,15 +487,18 @@ export async function fetchNearbyPlaces(
   // 店家先去重：同名時保留店家版本（有類別、地址），維基的同名景點就不重複出現
   const shops = osmCards.filter(dedupe);
   const sights = allSights.filter(dedupe);
+  const fashion = fashionCards.filter(dedupe);
 
-  // 交錯：店家、店家、景點、店家、店家、景點……（以咖啡廳、餐廳、店家為主，穿插景點）
+  // 交錯：店家、店家、景點、服飾店、店家、店家、景點、服飾店……（以吃喝為主，穿插景點與服飾店）
   const cards: SwipeCardData[] = [];
   let i = 0;
   let j = 0;
-  while (i < sights.length || j < shops.length) {
+  let k = 0;
+  while (i < sights.length || j < shops.length || k < fashion.length) {
     if (j < shops.length) cards.push(shops[j++]);
     if (j < shops.length) cards.push(shops[j++]);
     if (i < sights.length) cards.push(sights[i++]);
+    if (k < fashion.length) cards.push(fashion[k++]);
   }
 
   const sources: NearbyResult['sources'] = [];

@@ -10,19 +10,22 @@ import { createClient } from '@supabase/supabase-js';
  * 為什麼不只用 OpenStreetMap：實測板橋 40 家店只有 15 家有地址，公開的 Overpass 伺服器
  * 也常要 10 秒以上才回應（甚至失敗）。Google 一次回傳店名、完整地址、類型與照片，約 1 秒。
  *
- * 一次搜尋送 3 個請求（咖啡甜點類、餐廳類各 20 家依距離排序；景點 20 個依熱門程度），合併後回傳。
+ * 一次搜尋送 4 個請求（咖啡甜點類、餐廳類、服飾店各 20 家依距離排序；景點 20 個依熱門程度），合併後回傳。
+ * 服飾店（含 Google 的女裝店 womens_clothing_store 等子類型）半徑 1.2 公里約步行 15 分鐘，
+ * 但同樣只取最近的 20 家；商圈裡通常都在幾百公尺內，要找別處的店可用滑卡的「搜尋地區」。
  * 計費：Nearby Search Pro，每月前 5,000 次免費（與 Text Search 分開計算）。
  * 照片只回傳「照片名稱」，卡片真的要顯示時才由 /api/place-photo 換成圖片網址，
  * 不用再為每張卡做一次 Text Search。
  * 文件：https://developers.google.com/maps/documentation/places/web-service/nearby-search
  */
 
-type Group = 'cafe' | 'food' | 'sight';
+type Group = 'cafe' | 'food' | 'fashion' | 'sight';
 
 /** 要搜尋的類型（Google Places 類型表 Table A）與半徑（公尺）：店家走路可到，景點與維基相同 2 公里 */
 const GROUPS: Record<Group, { types: string[]; radius: number }> = {
   cafe: { types: ['cafe', 'coffee_shop', 'tea_house', 'dessert_shop', 'bakery', 'ice_cream_shop'], radius: 800 },
   food: { types: ['restaurant'], radius: 800 },
+  fashion: { types: ['clothing_store'], radius: 1200 },
   sight: {
     types: ['tourist_attraction', 'museum', 'art_gallery', 'historical_landmark', 'cultural_landmark', 'park'],
     radius: 2000,
@@ -127,7 +130,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
   };
 
-  const results = await Promise.allSettled([searchGroup('cafe'), searchGroup('food'), searchGroup('sight')]);
+  const results = await Promise.allSettled([
+    searchGroup('cafe'),
+    searchGroup('food'),
+    searchGroup('fashion'),
+    searchGroup('sight'),
+  ]);
   results.forEach((r) => r.status === 'rejected' && console.error('nearby-shops', r.reason));
   if (results.every((r) => r.status === 'rejected')) {
     res.status(502).json({ error: 'Google 附近搜尋失敗' });

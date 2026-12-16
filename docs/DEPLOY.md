@@ -228,6 +228,25 @@ npm --prefix frontend run dev
 
 限制：帳號密碼登入上線前發的舊貼文（`author_id` 是空值）對應不到帳號，刪除帳號時不會被刪，需要時請在 Supabase Table Editor 手動刪除。
 
+## 15. Gmail 註冊驗證碼（2026-12-16 起，新帳號必填）
+
+新帳號只能用 Gmail（或其他信箱）註冊，必須輸入寄到信箱的 6 位數驗證碼；電話號碼只能登入以前註冊的帳號。寄信沿用第 13 節設定的 Gmail SMTP。**以下設定要在部署新版前完成**，否則新註冊的人會收不到驗證碼。
+
+1. **開啟信箱驗證**：Supabase → Authentication → Sign In / Providers → **Email** → 打開 **Confirm email** → Save。
+2. **信件改成驗證碼**：Authentication → **Emails**（Email Templates）→ **Confirm sign up**：
+   - Subject：`拼途 PuzzleME 註冊驗證碼`
+   - Body（整段取代，**不要留連結**，否則別人可以直接點連結完成驗證）：
+     ```html
+     <h2>歡迎加入拼途 PuzzleME</h2>
+     <p>你的註冊驗證碼是：</p>
+     <p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
+     <p>請回到拼途輸入這 6 位數字完成註冊，驗證碼 1 小時內有效。</p>
+     <p>如果你沒有註冊拼途，請忽略這封信。</p>
+     ```
+3. **寄信數量上限**（展覽前檢查）：Authentication → **Rate Limits** →「Rate limit for sending emails」。使用自訂 SMTP 時可以調整，展場多人同時註冊時建議調高；Gmail 本身也有每日寄信上限。
+
+流程：按「登入／註冊」→ `/api/account` 以 secret key 建立**尚未驗證**的帳號（已存在就略過，電話號碼不建立）→ 前端 `supabase.auth.resend({ type: 'signup' })` 寄驗證碼 → `verifyOtp({ type: 'email' })` 驗證成功即登入。已註冊但沒輸入驗證碼的人，下次登入會自動重寄一封。
+
 ## 已知限制
 
-- `trip_posts` 的新增權限對所有人開放（demo 階段的合理取捨），任何拿到 anon key 的人理論上都能塞資料進去。`profile_leads` 因為改走伺服器端 API，前端不再直接握有寫入權限，相對安全一些，但 `/api/account` 本身仍是公開端點，沒有做防灌水驗證。若之後要防灌水，可以加簡單的 rate limit 或驗證碼。
+- `trip_posts` 的新增權限對所有人開放（demo 階段的合理取捨），任何拿到 anon key 的人理論上都能塞資料進去。`profile_leads` 因為改走伺服器端 API，前端不再直接握有寫入權限，相對安全一些，`/api/account` 仍是公開端點，但新帳號必須通過信箱驗證碼才能登入（第 15 節）；未驗證的帳號可能殘留，需要時在 Authentication → Users 篩選未確認的帳號刪除。

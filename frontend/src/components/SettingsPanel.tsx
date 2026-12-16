@@ -65,6 +65,15 @@ function SettingsPanel() {
           </button>
           <a
             className="settings-panel-item"
+            href="/terms.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpen(false)}
+          >
+            使用條款
+          </a>
+          <a
+            className="settings-panel-item"
             href="/privacy.html"
             target="_blank"
             rel="noopener noreferrer"

@@ -35,7 +35,8 @@ function App() {
   const { posts, addPost, updatePost, deletePost } = usePosts();
   const compactBars = useCompactWhenIdle();
   const { favorites, addFavorite } = useFavorites();
-  const { userId, hasIdentity, location: profileLocation, loading: profileLoading, signIn } = useProfile();
+  const { userId, hasIdentity, location: profileLocation, loading: profileLoading, signIn, verifySignupCode, resendSignupCode } =
+    useProfile();
   const { mode: recoveryMode } = usePasswordRecovery();
   const onboarding = useOnboarding(userId);
 
@@ -50,7 +51,7 @@ function App() {
   }
 
   if (!hasIdentity) {
-    return <Login onContinue={signIn} />;
+    return <Login onContinue={signIn} onVerify={verifySignupCode} onResend={resendSignupCode} />;
   }
 
   // 還沒填過所在地點 = 還沒完成「建立個人資料」（新帳號、或這個功能上線前建立的帳號）

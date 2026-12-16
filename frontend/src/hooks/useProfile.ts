@@ -4,8 +4,10 @@ import { supabase, TRIP_MEDIA_BUCKET } from '../lib/supabaseClient';
 /**
  * 使用者身分＋個人資料，底層是 Supabase Auth 的「帳號密碼登入」。
  *
- * 登入畫面輸入的「Gmail/電話 + 密碼」就是帳號：先打 /api/account（伺服器端用
- * secret key 建立帳號，已存在就略過），再用 signInWithPassword 登入。同一組帳密
+ * 登入畫面輸入的「Gmail + 密碼」就是帳號：先打 /api/account（伺服器端用 secret key
+ * 建立「尚未驗證」的帳號，已存在就略過）。新帳號要輸入寄到信箱的 6 位數驗證碼
+ * （verifySignupCode）才能登入；已驗證的帳號直接 signInWithPassword。
+ * 以前用電話號碼註冊的帳號仍可登入，但不再開放新的電話註冊。同一組帳密
  * 不管換瀏覽器、清資料、換裝置，都會回到同一個 auth.uid()，個人資料也就跟著回來。
  *
  * 個人資料頁的頭像、名字、狀態都存在 profiles 表（頭像傳到 Storage），
@@ -37,7 +39,9 @@ interface ProfileState {
 export interface Profile extends ProfileState {
   hasIdentity: boolean;
   /** 登入畫面送出時呼叫：帳號不存在就建立，存在就用密碼登入 */
-  signIn: (input: LoginInput) => Promise<void>;
+  signIn: (input: LoginInput) => Promise<SignInResult>;
+  verifySignupCode: (email: string, code: string, nickname: string) => Promise<void>;
+  resendSignupCode: (email: string) => Promise<string | undefined>;
   signOut: () => Promise<void>;
   updateProfile: (patch: Partial<Pick<ProfileState, 'nickname' | 'status' | 'location'>>) => Promise<boolean>;
   /** 傳入 EditableImage 給的 data URL，上傳到 Storage 後存成頭像 */
@@ -158,26 +162,77 @@ function init() {
   })();
 }
 
-async function signIn({ nickname, contact, password }: LoginInput) {
+export type SignInResult = { status: 'signed-in' } | { status: 'verify'; email: string; notice?: string };
+
+/** 寄（或重寄）註冊驗證碼。回傳要顯示的提示；寄太頻繁時 Supabase 會擋，舊的驗證碼仍然有效 */
+async function resendSignupCode(email: string): Promise<string | undefined> {
+  const { error } = await supabase.auth.resend({ type: 'signup', email });
+  if (!error) return undefined;
+  if (error.code === 'over_email_send_rate_limit' || error.status === 429) {
+    return '驗證碼剛寄出不久，請先到信箱找最近一封信（約 1 分鐘後才能重寄）。';
+  }
+  console.error('寄送驗證碼失敗', error);
+  throw new Error('驗證碼寄送失敗，請稍後再試一次。');
+}
+
+/**
+ * 登入或註冊：
+ * - 已驗證的帳號：直接用密碼登入。
+ * - 新的 Gmail（或之前註冊但還沒驗證）：寄出 6 位數驗證碼，回傳 status: 'verify'，畫面改成輸入驗證碼。
+ * - 電話號碼：只能登入以前註冊的電話帳號，不能建立新帳號。
+ */
+async function signIn({ nickname, contact, password }: LoginInput): Promise<SignInResult> {
   const res = await fetch('/api/account', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ nickname, contact, password }),
   });
-  const body = (await res.json().catch(() => ({}))) as { email?: string; error?: string };
+  const body = (await res.json().catch(() => ({}))) as { email?: string; created?: boolean; phone?: boolean; error?: string };
   if (!res.ok || !body.email) {
     throw new Error(body.error ?? '登入失敗，請檢查網路連線後再試一次。');
   }
 
+  if (body.created) {
+    return { status: 'verify', email: body.email, notice: await resendSignupCode(body.email) };
+  }
+
   const { data, error } = await supabase.auth.signInWithPassword({ email: body.email, password });
   if (error || !data.user) {
+    if (error?.code === 'email_not_confirmed') {
+      // 之前註冊過但還沒輸入驗證碼：再寄一次
+      return { status: 'verify', email: body.email, notice: await resendSignupCode(body.email) };
+    }
     if (error?.code === 'invalid_credentials') {
-      throw new Error('密碼錯誤：這個 Gmail／電話已經註冊過，請輸入當初設定的密碼。');
+      throw new Error(
+        body.phone
+          ? '電話號碼只能登入以前註冊的帳號，新帳號請改用 Gmail 註冊。如果你以前用這支電話註冊過，請確認密碼是否正確。'
+          : '密碼錯誤：這個 Gmail 已經註冊過，請輸入當初設定的密碼，或按「忘記密碼？」重設。',
+      );
     }
     throw error ?? new Error('登入失敗');
   }
 
   // 既有帳號沿用雲端上的暱稱與個人資料，暱稱欄位只在第一次建立帳號時使用
+  await loadProfile(data.user.id, nickname);
+  return { status: 'signed-in' };
+}
+
+/** 輸入信箱收到的 6 位數驗證碼，正確就完成註冊並登入 */
+async function verifySignupCode(email: string, code: string, nickname: string): Promise<void> {
+  const token = code.replace(/\s/g, '');
+  let { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+  if (error) {
+    // 舊版 Supabase 的註冊驗證碼用 type: 'signup'，第一種失敗時再試一次
+    const retry = await supabase.auth.verifyOtp({ email, token, type: 'signup' });
+    if (!retry.error) ({ data, error } = retry);
+  }
+  if (error || !data.user) {
+    if (error?.code === 'otp_expired' || /expired|invalid/i.test(error?.message ?? '')) {
+      throw new Error('驗證碼不正確或已過期，請確認信箱裡最新的一封，或按「重新寄送」。');
+    }
+    console.error('驗證失敗', error);
+    throw new Error('驗證失敗，請稍後再試一次。');
+  }
   await loadProfile(data.user.id, nickname);
 }
 
@@ -258,6 +313,8 @@ export function useProfile(): Profile {
     ...snapshot,
     hasIdentity: !!snapshot.nickname,
     signIn,
+    verifySignupCode,
+    resendSignupCode,
     signOut,
     updateProfile,
     setAvatar,

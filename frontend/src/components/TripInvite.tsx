@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import * as turf from '@turf/turf';
 import { useFavorites, type FavoriteCard } from '../hooks/useFavorites';
 import { useProfile } from '../hooks/useProfile';
-import { canAddStop, seatsTaken, stopCount, type Trip, type TripPerson } from '../hooks/useTrips';
+import { canAddStop, seatsTaken, stopCount, type Trip, type TripPerson, type TripStop } from '../hooks/useTrips';
 import TripRouteMap, { useWalkingRoute, type MapStop } from './TripRouteMap';
 import { isGooglePlace } from '../lib/googlePlaces';
 import GoogleMapsAttribution from './GoogleMapsAttribution';
@@ -16,6 +16,26 @@ interface TripInviteProps {
   onRespond: (join: boolean) => Promise<boolean>;
   /** 從自己的收藏加一個景點到下一站，成功回傳 true */
   onAddStop: (place: FavoriteCard) => Promise<boolean>;
+  /** 刪除第 2 站以後的景點（新增者本人或發起人） */
+  onRemoveStop?: (stop: TripStop) => Promise<boolean>;
+  /** 刪除起點（只有發起人）；下一站會變成起點，沒有下一站則整個行程刪除 */
+  onRemoveStart?: () => Promise<boolean>;
+}
+
+/** 景點標籤右上角的 ✕ 刪除鈕 */
+function RemoveStopButton({ title, disabled, onClick }: { title: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="trip-stop-remove"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={`從行程移除「${title}」`}
+      title="從行程移除"
+    >
+      ✕
+    </button>
+  );
 }
 
 /** 從自己的收藏挑下一個景點；已經在行程裡的景點不列出來 */
@@ -166,7 +186,7 @@ function useDistanceKm(lat: number | null, lng: number | null): number | null {
  * 好友行程邀請畫面（依 Figma 設計稿）：上方景點照片往下淡出，
  * 疊上景點名稱、地址、標籤、「由 OOO 發起的行程」，下方 Join! 和紅色 ✕ 按鈕。
  */
-function TripInvite({ trip, onClose, onRespond, onAddStop }: TripInviteProps) {
+function TripInvite({ trip, onClose, onRespond, onAddStop, onRemoveStop, onRemoveStart }: TripInviteProps) {
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const { userId } = useProfile();
@@ -196,6 +216,34 @@ function TripInvite({ trip, onClose, onRespond, onAddStop }: TripInviteProps) {
   const seats = seatsTaken(trip);
   // 公開行程的路人、或婉拒後想再加入的人，需要有空的名額；被邀請的人已經有保留名額
   const isFull = trip.myRole !== 'invited' && seats >= trip.maxMembers;
+
+  const isOrganizer = trip.myRole === 'organizer';
+  const [removing, setRemoving] = useState(false);
+
+  const handleRemoveStart = async () => {
+    if (!onRemoveStart) return;
+    const message =
+      trip.stops.length === 0
+        ? `「${trip.placeTitle}」是這個行程唯一的景點，刪除後整個行程也會一起刪除，確定嗎？`
+        : `要把起點「${trip.placeTitle}」從行程移除嗎？下一站「${trip.stops[0].title}」會變成新的起點。`;
+    if (!window.confirm(message)) return;
+    setRemoving(true);
+    try {
+      await onRemoveStart();
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  const handleRemoveStop = async (stop: TripStop) => {
+    if (!onRemoveStop || !window.confirm(`要把「${stop.title}」從行程移除嗎？`)) return;
+    setRemoving(true);
+    try {
+      await onRemoveStop(stop);
+    } finally {
+      setRemoving(false);
+    }
+  };
 
   const handleRespond = async (join: boolean) => {
     setBusy(true);
@@ -272,12 +320,15 @@ function TripInvite({ trip, onClose, onRespond, onAddStop }: TripInviteProps) {
         <div className="trip-invite-stops">
           <p className="trip-invite-stops-title">行程景點</p>
           <ol>
-            <li>
+            <li className="trip-stop">
               <span className="trip-stop-index">1</span>
               <span className="trip-stop-text">
                 <strong>{trip.placeTitle}</strong>
                 <small>起點・{trip.organizer.nickname}</small>
               </span>
+              {isOrganizer && onRemoveStart && (
+                <RemoveStopButton title={trip.placeTitle} disabled={removing} onClick={handleRemoveStart} />
+              )}
             </li>
             {trip.stops.map((stop, i) => (
               <Fragment key={stop.id}>
@@ -286,12 +337,15 @@ function TripInvite({ trip, onClose, onRespond, onAddStop }: TripInviteProps) {
                   loading={routeLoading}
                   missing={!hasCoords(allStops[i]) || !hasCoords(allStops[i + 1])}
                 />
-                <li>
+                <li className="trip-stop">
                   <span className="trip-stop-index">{i + 2}</span>
                   <span className="trip-stop-text">
                     <strong>{stop.title}</strong>
                     <small>由 {stop.addedBy.nickname} 新增</small>
                   </span>
+                  {onRemoveStop && (isOrganizer || stop.addedBy.userId === userId) && (
+                    <RemoveStopButton title={stop.title} disabled={removing} onClick={() => handleRemoveStop(stop)} />
+                  )}
                 </li>
               </Fragment>
             ))}

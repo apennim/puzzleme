@@ -385,5 +385,57 @@ export function useTrips(userId: string | null) {
     [refresh],
   );
 
-  return { trips, loading, refresh, respond, addStop };
+  /**
+   * 刪除第 2 站以後的景點：新增者本人或發起人可以刪（資料庫 RLS「trip_stops delete own or organizer」把關）。
+   */
+  const removeStop = useCallback(
+    async (stop: TripStop): Promise<boolean> => {
+      const { data, error } = await supabase.from('trip_stops').delete().eq('id', stop.id).select('id');
+      if (error || !data?.length) {
+        console.error('刪除景點失敗', error);
+        alert(friendlyError(error?.message, '刪除景點失敗：只有新增者或發起人可以刪除。'));
+        return false;
+      }
+      await refresh();
+      return true;
+    },
+    [refresh],
+  );
+
+  /**
+   * 刪除起點（只有發起人）：下一站自動變成起點；起點是唯一景點時整個行程刪除。
+   * 起點存在 trips 上、trips 沒開放 update，所以走伺服器端 /api/remove-trip-start。
+   * 回傳 'deleted' 表示整個行程已刪除，呼叫端要關掉行程畫面。
+   */
+  const removeStart = useCallback(
+    async (trip: Trip): Promise<'promoted' | 'deleted' | null> => {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        alert('登入已失效，請重新登入後再試一次');
+        return null;
+      }
+      try {
+        const res = await fetch('/api/remove-trip-start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ tripId: trip.id }),
+        });
+        const body = (await res.json().catch(() => ({}))) as { error?: string; deletedTrip?: boolean };
+        if (!res.ok) {
+          alert(body.error ?? '刪除失敗，請稍後再試一次');
+          return null;
+        }
+        await refresh();
+        return body.deletedTrip ? 'deleted' : 'promoted';
+      } catch (e) {
+        console.error('刪除起點失敗', e);
+        alert('刪除失敗，請檢查網路後再試一次');
+        return null;
+      }
+    },
+    [refresh],
+  );
+
+  return { trips, loading, refresh, respond, addStop, removeStop, removeStart };
 }

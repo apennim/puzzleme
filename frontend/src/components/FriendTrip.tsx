@@ -10,7 +10,7 @@ function FriendTrip() {
   const { userId, friendCode } = useProfile();
   const { friends, incoming, outgoing, loading, sendRequest, respondToRequest, cancelRequest, removeFriend } =
     useFriends(userId);
-  const { trips, respond, addStop } = useTrips(userId);
+  const { trips, respond, addStop, removeStop, removeStart } = useTrips(userId);
   const [openTripId, setOpenTripId] = useState<string | null>(null);
 
   const [codeInput, setCodeInput] = useState('');
@@ -55,6 +55,13 @@ function FriendTrip() {
         onClose={() => setOpenTripId(null)}
         onRespond={(join) => respond(openTrip, join)}
         onAddStop={(place) => addStop(openTrip, place)}
+        onRemoveStop={removeStop}
+        onRemoveStart={async () => {
+          const result = await removeStart(openTrip);
+          // 唯一的景點被刪掉 = 整個行程刪除，回到好友頁
+          if (result === 'deleted') setOpenTripId(null);
+          return result !== null;
+        }}
       />
     );
   }

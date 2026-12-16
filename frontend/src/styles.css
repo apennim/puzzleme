@@ -1668,6 +1668,42 @@ select {
   font-size: 11px;
 }
 
+/* 景點右上角的 ✕：刪除這個景點（發起人可刪全部，成員只能刪自己加的） */
+.trip-invite-stops li.trip-stop {
+  position: relative;
+  padding-right: 18px;
+}
+
+.trip-stop-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: #b3261e;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.trip-stop-remove:hover {
+  background: #8c1d18;
+}
+
+.trip-stop-remove:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
 .trip-invite-add-stop {
   width: 100%;
   margin-top: 10px;

@@ -204,6 +204,7 @@ npm --prefix frontend run dev
 1. **設定自己的寄信伺服器（SMTP）**：Supabase 內建的寄信服務只會寄給「專案組織成員」的信箱，而且每小時只能寄 2 封，一般使用者會收不到信（錯誤碼 `email_address_not_authorized`）。
    - 位置：Authentication → Emails → SMTP Settings → 開啟 Custom SMTP
    - 用 Gmail 寄的話：Host `smtp.gmail.com`、Port `465`、Username 填寄件 Gmail、Password 填 Google 帳戶的「應用程式密碼」（需先開兩步驟驗證），Sender email 填同一個 Gmail
+   - **Username 一定要填完整的 Gmail 地址**（例如 `xxx@gmail.com`），不是「Sender name」。填成 `PuzzleME` 這類名稱時 Gmail 會拒絕登入，重設密碼信與註冊驗證碼都會寄不出去（2026-12-21 曾發生）
    - 密碼只填在 Supabase Dashboard，**不要**寫進專案檔案
    - 設好之後也可以到 Authentication → Emails → Templates →「Reset Password」把信件內容改成中文
 2. **允許重設連結回到網站**：Authentication → URL Configuration

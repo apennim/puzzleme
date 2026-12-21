@@ -84,6 +84,11 @@ async function requestReset(contact: string): Promise<ResetRequestResult> {
     if (error.code === 'email_address_not_authorized') {
       throw new Error('網站的寄信服務還沒設定完成，暫時無法寄出重設信。請先寫信給我們協助處理。');
     }
+    // 伺服器有回應但寄不出去（例如 Supabase 的 SMTP 帳密錯誤，回 500「Error sending recovery email」），
+    // 不是使用者的網路問題，不要叫他檢查網路
+    if (typeof error.status === 'number' && error.status >= 500) {
+      throw new Error('網站的寄信服務暫時出了問題，重設信沒有寄出。請稍後再試，或寫信給我們協助處理。');
+    }
     throw new Error('寄送失敗，請檢查網路連線後再試一次。');
   }
   return 'sent';
